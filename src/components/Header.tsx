@@ -7,10 +7,9 @@ import toast from 'react-hot-toast';
 import { Notification } from '../types';
 import { startNotificationLoop, stopNotificationLoop } from '../utils/audio';
 import { isDentalClinicType } from '../utils/clinic';
-import { broadcastPatientQueueUpdate } from '../utils/patientQueueSync';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import { subscribeDataSync } from '../utils/dataSync';
+import { broadcastPatientQueueUpdate, subscribeDataSync } from '../utils/dataSync';
 import { useFeatures } from '../hooks/useFeatures';
 
 function formatValidUntil(validUntil?: string) {
@@ -491,7 +490,19 @@ function Header() {
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              {user.isAdmin !== 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAccountModalOpen(false);
+                    navigate('/settings');
+                  }}
+                  className="rounded-2xl border border-primary-600 px-4 py-3 text-sm font-black text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/20"
+                >
+                  Kelola / Perpanjang Langganan
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsAccountModalOpen(false)}

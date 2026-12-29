@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { ClinicType } from '../types';
+import { ClinicType, CustomPrices } from '../types';
 import { getClinicThemeClass } from '../utils/clinic';
-import { setSentryUser, clearSentryUser } from '../utils/sentry';
 import toast from 'react-hot-toast';
 
 export interface User {
@@ -20,6 +19,7 @@ export interface User {
   maxPatients?: number;
   maxUsers?: number;
   tier?: string;
+  customPrices?: CustomPrices | null;
 }
 
 interface AuthContextType {
@@ -132,13 +132,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: data.role,
         subId: data.subId,
         tier: data.tier,
+        customPrices: data.customPrices || null,
         features: data.features || {},
         maxPatients: data.maxPatients || 0,
         maxUsers: data.maxUsers || 0
       };
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
-      setSentryUser({ uid: userData.uid, email: userData.email, name: userData.displayName || userData.email, clinicType: userData.clinicType });
 
       // Jadwalkan auto-refresh token setelah berhasil refresh user
       scheduleTokenRefresh(token);
@@ -194,7 +194,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(userData));
     setUser(userData);
-    setSentryUser({ uid: userData.uid, email: userData.email, name: userData.displayName || userData.email, clinicType: userData.clinicType });
     // Jadwalkan auto-refresh token setelah login
     scheduleTokenRefresh(token);
   };
@@ -204,7 +203,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
-    clearSentryUser();
     toast.success('Logout berhasil.', { id: 'auth-status' });
   };
 

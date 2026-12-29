@@ -1,8 +1,6 @@
-import { Dialog, Transition } from '@headlessui/react';
-import { Fragment } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
-import { id as localeId } from 'date-fns/locale';
+import { formatWibSafe } from '../utils/date';
 
 interface ExaminationDetailModalProps {
     isOpen: boolean;
@@ -12,10 +10,19 @@ interface ExaminationDetailModalProps {
 
 export function ExaminationDetailModal({ isOpen, onClose, data }: ExaminationDetailModalProps) {
     const navigate = useNavigate();
-    if (!data) return null;
 
-    const isSOAP = 'keluhanUtama' in data; 
-    const date = data.date ? new Date(data.date) : (data.createdAt ? new Date(data.createdAt) : new Date());
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, onClose]);
+
+    if (!isOpen || !data) return null;
+
+    const isSOAP = 'keluhanUtama' in data;
 
     let ext: any = {};
     if (data.extendedData_json) {
@@ -29,25 +36,23 @@ export function ExaminationDetailModal({ isOpen, onClose, data }: ExaminationDet
         : [];
 
     return (
-        <Transition appear show={isOpen} as={Fragment}>
-            <Dialog as="div" className="relative z-50" onClose={onClose}>
-                <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0" enterTo="opacity-100" leave="ease-in duration-200" leaveFrom="opacity-100" leaveTo="opacity-0">
-                    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" />
-                </Transition.Child>
-
-                <div className="fixed inset-0 overflow-y-auto">
-                    <div className="flex min-h-full items-center justify-center p-4">
-                        <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0 scale-95" enterTo="opacity-100 scale-100" leave="ease-in duration-200" leaveFrom="opacity-100 scale-100" leaveTo="opacity-0 scale-95">
-                            <Dialog.Panel className="w-full max-w-3xl transform overflow-hidden rounded-3xl bg-white dark:bg-gray-900 text-left align-middle shadow-2xl transition-all border border-gray-100 dark:border-gray-800">
+        <div
+            className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-sm"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
+            <div className="flex min-h-full items-center justify-center p-4">
+                <div className="w-full max-w-3xl transform overflow-hidden rounded-3xl bg-white dark:bg-gray-900 text-left align-middle shadow-2xl transition-all border border-gray-100 dark:border-gray-800">
                                 
                                 {/* Header */}
                                 <div className="px-8 pt-8 pb-6 flex justify-between items-start border-b border-gray-50 dark:border-gray-800">
                                     <div>
-                                        <Dialog.Title as="h3" className="text-2xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+                                        <h3 className="text-2xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
                                             Rincian {isSOAP ? (isDentalExam ? 'Pelayanan Gigi' : 'Pemeriksaan SOAP') : 'Kunjungan'}
-                                        </Dialog.Title>
+                                        </h3>
                                         <p className="text-xs font-bold text-gray-400 dark:text-gray-500 mt-1 uppercase tracking-widest">
-                                            {format(date, 'EEEE, dd MMMM yyyy - HH:mm', { locale: localeId })}
+                                            {formatWibSafe(data.date || data.createdAt, 'EEEE, dd/MM/yyyy - HH:mm')} WIB
                                         </p>
                                     </div>
                                     <button onClick={onClose} className="p-2 bg-gray-50 dark:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-xl transition-all">
@@ -508,7 +513,7 @@ export function ExaminationDetailModal({ isOpen, onClose, data }: ExaminationDet
                                         onClick={() => {
                                             const patientId = data.patientId;
                                             const examId = data.id;
-                                            const dateStr = format(date, 'yyyy-MM-dd');
+                                            const dateStr = formatWibSafe(data.date || data.createdAt, 'yyyy-MM-dd');
                                             navigate(`/pemeriksaan/${patientId}?examId=${examId}&tanggal=${dateStr}`);
                                             onClose();
                                         }}
@@ -527,11 +532,8 @@ export function ExaminationDetailModal({ isOpen, onClose, data }: ExaminationDet
                                         </span>
                                     </div>
                                 </div>
-                            </Dialog.Panel>
-                        </Transition.Child>
-                    </div>
                 </div>
-            </Dialog>
-        </Transition>
+            </div>
+        </div>
     );
 }

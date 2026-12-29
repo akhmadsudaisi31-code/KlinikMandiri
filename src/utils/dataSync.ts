@@ -1,3 +1,5 @@
+import type { Patient } from '../types';
+
 export type SyncResource =
   | 'patients'
   | 'examinations'
@@ -9,11 +11,14 @@ export type SyncResource =
   | 'reports'
   | 'auth';
 
-type DataSyncDetail = {
+export type DataSyncDetail = {
   resources: SyncResource[];
   endpoint?: string;
   method?: string;
   source?: string;
+  action?: 'enqueue' | 'dequeue' | 'refresh';
+  patientId?: string;
+  patient?: Patient;
   timestamp: number;
 };
 
@@ -43,6 +48,15 @@ export function broadcastDataSync(detail: Omit<DataSyncDetail, 'timestamp'>) {
   } catch (error) {
     console.error('Gagal broadcast sinkronisasi data:', error);
   }
+}
+
+export function broadcastPatientQueueUpdate(detail?: Omit<DataSyncDetail, 'timestamp' | 'resources'>) {
+  broadcastDataSync({
+    ...detail,
+    resources: ['patients', 'examinations', 'dashboard', 'reports'],
+    endpoint: detail?.patientId ? `/patients/${detail.patientId}` : '/patients',
+    method: 'SYNC',
+  });
 }
 
 export function subscribeDataSync(

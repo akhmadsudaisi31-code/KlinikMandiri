@@ -13,7 +13,7 @@ type Bindings = {
 const admin = new Hono<{ Bindings: Bindings }>()
 
 const getValidUntilQuery = (subscriptionPlan?: string): string => {
-  if (subscriptionPlan === 'MONTHLY') return "datetime('now', '+1 month')";
+  if (subscriptionPlan === 'MONTHLY' || subscriptionPlan === 'MONTHLY_LAB') return "datetime('now', '+1 month')";
   if (subscriptionPlan === '2YEARS') return "datetime('now', '+2 years')";
   if (subscriptionPlan === 'LIFETIME') return "datetime('now', '+100 years')";
   return "datetime('now', '+1 year')";
@@ -88,24 +88,67 @@ admin.use('*', async (c, next) => {
     return next()
 })
 
+const CUSTOM_PRICE_PLANS = ['MONTHLY', 'MONTHLY_LAB', 'YEARLY', '2YEARS', 'LIFETIME'] as const;
+
+const parseCustomPrices = (raw: unknown): Record<string, number> | null => {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw as Record<string, number>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const serializeCustomPrices = (input: unknown): string | null => {
+  if (!input || typeof input !== 'object') return null;
+  const cleaned: Record<string, number> = {};
+  for (const plan of CUSTOM_PRICE_PLANS) {
+    const val = Number((input as Record<string, unknown>)[plan]);
+    if (Number.isFinite(val) && val > 0) {
+      cleaned[plan] = Math.round(val);
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? JSON.stringify(cleaned) : null;
+};
+
 admin.get('/clinics', async (c) => {
-    const { results } = await c.env.DB.prepare('SELECT id, name, email, phone, status, subscriptionPlan, clinicType, tier, validUntil, createdAt FROM clinics WHERE isAdmin = 0 ORDER BY createdAt DESC').all()
-    return c.json(results)
+    const { results } = await c.env.DB.prepare('SELECT id, name, email, phone, status, subscriptionPlan, clinicType, tier, customPrices, validUntil, createdAt FROM clinics WHERE isAdmin = 0 ORDER BY createdAt DESC').all()
+    const formatted = (results || []).map((row: any) => ({
+        ...row,
+        customPrices: parseCustomPrices(row.customPrices)
+    }));
+    return c.json(formatted)
 })
 
 admin.put('/clinics/:id', async (c) => {
     const id = c.req.param('id')
     const body = await c.req.json()
+    const customPricesJson = body.customPrices !== undefined ? serializeCustomPrices(body.customPrices) : undefined;
     
     // If validUntil is explicitly provided (manual edit), use it
     if (body.validUntil) {
-        await c.env.DB.prepare('UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, validUntil = ? WHERE id = ?')
-        .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', body.validUntil, id).run()
+        if (customPricesJson !== undefined) {
+            await c.env.DB.prepare('UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, customPrices = ?, validUntil = ? WHERE id = ?')
+            .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', customPricesJson, body.validUntil, id).run()
+        } else {
+            await c.env.DB.prepare('UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, validUntil = ? WHERE id = ?')
+            .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', body.validUntil, id).run()
+        }
     } else {
         // Fallback to automatic plan-based calculation if not provided
         const validUntilQuery = `validUntil = ${getValidUntilQuery(body.subscriptionPlan)}`
-        await c.env.DB.prepare(`UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, ${validUntilQuery} WHERE id = ?`)
-        .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', id).run()
+        if (customPricesJson !== undefined) {
+            await c.env.DB.prepare(`UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, customPrices = ?, ${validUntilQuery} WHERE id = ?`)
+            .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', customPricesJson, id).run()
+        } else {
+            await c.env.DB.prepare(`UPDATE clinics SET name = ?, email = ?, phone = ?, subscriptionPlan = ?, tier = ?, ${validUntilQuery} WHERE id = ?`)
+            .bind(body.name, body.email, body.phone, body.subscriptionPlan, body.tier || 'STANDARD', id).run()
+        }
     }
     
     return c.json({ success: true })
@@ -132,6 +175,20 @@ admin.put('/clinics/:id/activate', async (c) => {
     if (!clinic) return c.json({ error: 'Klinik tidak ditemukan' }, 404)
     const validUntilQuery = getValidUntilQuery(clinic.subscriptionPlan)
     await c.env.DB.prepare(`UPDATE clinics SET status = "active", validUntil = ${validUntilQuery} WHERE id = ?`).bind(id).run()
+
+    if (clinic.subscriptionPlan === 'MONTHLY_LAB') {
+        const settings: any = await c.env.DB.prepare('SELECT enabledFeatures_json FROM clinic_settings WHERE clinicId = ?').bind(id).first()
+        const currentFeatures = settings?.enabledFeatures_json
+            ? (typeof settings.enabledFeatures_json === 'string' ? JSON.parse(settings.enabledFeatures_json) : settings.enabledFeatures_json)
+            : {}
+        const updatedFeatures = JSON.stringify({ ...currentFeatures, lab_upload: true })
+        if (settings) {
+            await c.env.DB.prepare('UPDATE clinic_settings SET enabledFeatures_json = ? WHERE clinicId = ?').bind(updatedFeatures, id).run()
+        } else {
+            await c.env.DB.prepare('INSERT INTO clinic_settings (clinicId, enabledFeatures_json) VALUES (?, ?)').bind(id, updatedFeatures).run()
+        }
+    }
+
     await sendEmail(c.env, clinic.email, 'Aktivasi Akun KlinikMandiri Berhasil', getEmailTemplate('success', clinic.name));
     return c.json({ success: true })
 })
@@ -187,51 +244,10 @@ admin.get('/plans', async (c) => {
     return c.json(plans.results);
 });
 
-// Update or create system plan
-admin.post('/plans', async (c) => {
-    const { id, name, features_json, price_monthly, price_yearly } = await c.req.json();
-    await c.env.DB.prepare(
-        'INSERT OR REPLACE INTO system_plans (id, name, features_json, price_monthly, price_yearly, updatedAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)'
-    ).bind(id, name, features_json, price_monthly, price_yearly).run();
-    return c.json({ success: true });
-});
-
-// Delete system plan
-admin.delete('/plans/:id', async (c) => {
-    const id = c.req.param('id');
-    await c.env.DB.prepare('DELETE FROM system_plans WHERE id = ?').bind(id).run();
-    return c.json({ success: true });
-});
-
 // Get all system addons
 admin.get('/addons', async (c) => {
     const addons = await c.env.DB.prepare('SELECT * FROM system_addons').all();
     return c.json(addons.results);
-});
-
-// Manage Clinic Addons
-admin.get('/clinics/:id/addons', async (c) => {
-    const id = c.req.param('id');
-    const addons = await c.env.DB.prepare(
-        'SELECT ca.*, sa.name, sa.feature_key FROM clinic_addons ca JOIN system_addons sa ON ca.addonId = sa.id WHERE ca.clinicId = ?'
-    ).bind(id).all();
-    return c.json(addons.results);
-});
-
-admin.post('/clinics/:id/addons', async (c) => {
-    const clinicId = c.req.param('id');
-    const { addonId, expiresAt } = await c.req.json();
-    const id = crypto.randomUUID();
-    await c.env.DB.prepare(
-        'INSERT INTO clinic_addons (id, clinicId, addonId, expiresAt) VALUES (?, ?, ?, ?)'
-    ).bind(id, clinicId, addonId, expiresAt).run();
-    return c.json({ success: true });
-});
-
-admin.delete('/clinics/addons/:id', async (c) => {
-    const id = c.req.param('id');
-    await c.env.DB.prepare('DELETE FROM clinic_addons WHERE id = ?').bind(id).run();
-    return c.json({ success: true });
 });
 
 // Super Admin Feature Toggles for specific clinic

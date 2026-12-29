@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 
@@ -18,23 +18,36 @@ export interface EnabledFeatures {
  */
 export function useFeatures() {
     const { user } = useAuth();
+    const [features, setFeatures] = useState<EnabledFeatures | undefined>(undefined);
+    const [isLoading, setIsLoading] = useState(false);
 
-    const { data: features, isLoading } = useQuery<EnabledFeatures>({
-        queryKey: ['clinic-features', user?.uid],
-        queryFn: async () => {
-            if (!user || user.isAdmin === 1) return {} as EnabledFeatures;
-            try {
-                // We fetch from the public settings endpoint which returns enabledFeatures
-                const data: any = await api.get('/settings');
-                return data.enabledFeatures || {};
-            } catch (e) {
+    useEffect(() => {
+        if (!user || user.isAdmin === 1) {
+            setFeatures({} as EnabledFeatures);
+            setIsLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        setIsLoading(true);
+        api.get('/settings')
+            .then((data: any) => {
+                if (!cancelled) {
+                    setFeatures((data?.enabledFeatures || {}) as EnabledFeatures);
+                }
+            })
+            .catch((e) => {
                 console.error("Failed to fetch features:", e);
-                return {} as EnabledFeatures;
-            }
-        },
-        enabled: !!user && user.isAdmin !== 1,
-        staleTime: 1000 * 60 * 5, // 5 minutes
-    });
+                if (!cancelled) setFeatures({} as EnabledFeatures);
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.uid, user?.isAdmin]);
 
     /**
      * Check if a specific feature is enabled.

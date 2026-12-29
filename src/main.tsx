@@ -2,12 +2,6 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import * as Sentry from '@sentry/react'
-import { initSentry } from './utils/sentry'
-
-// Inisialisasi Sentry SEBELUM render aplikasi
-initSentry()
 
 // Bersihkan flag d1_limit_active agar user tidak terjebak di maintenance jika bukan sedang berada di /maintenance
 if (typeof window !== 'undefined' && window.location.pathname !== '/maintenance') {
@@ -40,29 +34,30 @@ import MaintenanceError from './pages/MaintenanceError'
 import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-})
-
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <Sentry.ErrorBoundary
-      fallback={
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
         <div style={{ padding: '2rem', textAlign: 'center' }}>
           <h2>Terjadi kesalahan pada aplikasi.</h2>
-          <p>Tim kami sudah diberitahu secara otomatis. Silakan muat ulang halaman.</p>
+          <p>Silakan muat ulang halaman.</p>
           <button onClick={() => window.location.reload()} style={{ marginTop: '1rem', padding: '0.5rem 1rem', cursor: 'pointer' }}>
             Muat Ulang
           </button>
         </div>
-      }
-    >
-    <QueryClientProvider client={queryClient}>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <AppErrorBoundary>
       {/* PEMBUNGKUS PENTING: ThemeProvider harus membungkus seluruh aplikasi */}
       <ThemeProvider>
       <AuthProvider>
@@ -223,7 +218,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         </BrowserRouter>
       </AuthProvider>
       </ThemeProvider>
-    </QueryClientProvider>
-    </Sentry.ErrorBoundary>
+    </AppErrorBoundary>
   </React.StrictMode>,
 )

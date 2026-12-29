@@ -6,7 +6,6 @@ import medical from './routes/medical'
 import admin from './routes/admin'
 import settings from './routes/settings'
 import sks from './routes/sks'
-import icd from './routes/icd'
 import errorLogs from './routes/errorLogs'
 import upload from './routes/upload'
 
@@ -153,7 +152,6 @@ app.route('/api', medical)
 app.route('/api', settings)
 app.route('/api/admin', admin)
 app.route('/api/sks', sks)
-app.route('/api/icd', icd)
 app.route('/api/upload', upload)
 app.route('/api', errorLogs)
 

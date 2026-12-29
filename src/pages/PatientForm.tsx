@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { PatientFormData, GENDERS, CATEGORIES, POLI_OPTIONS } from '../types';
 import toast from 'react-hot-toast';
 import { getExaminationUnitLabel, getExaminationQueueLabel, isDentalClinicType } from '../utils/clinic';
-import { broadcastPatientQueueUpdate } from '../utils/patientQueueSync';
+import { broadcastPatientQueueUpdate } from '../utils/dataSync';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { formatToWIB } from '../utils/date';
 

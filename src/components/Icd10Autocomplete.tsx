@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Icd10Item } from "../data/icd10";
+import { useClickOutside } from "../hooks/useClickOutside";
 
 interface Icd10AutocompleteProps {
   items: Icd10Item[];
@@ -19,15 +20,8 @@ export function Icd10Autocomplete({
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  const closeDropdown = useCallback(() => setIsOpen(false), []);
+  useClickOutside(wrapperRef, closeDropdown);
 
   const filteredItems = useMemo(() => {
     const normalized = value.trim().toLowerCase();

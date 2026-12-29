@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { ClinicSettings } from '../types';
+import { ClinicSettings, CustomPrices, getPlanInfo, getPlanPrice, getSubscriptionPlansForUser, TierId } from '../types';
 import toast from 'react-hot-toast';
 import { getDoctorLabel } from '../utils/clinic';
+import { formatWibSafe } from '../utils/date';
 import { StaffManagementSection } from '../components/StaffManagementSection';
 
 const DEFAULT_TEMPLATE = `Dengan ini menerangkan bahwa:
@@ -36,6 +37,8 @@ const Settings: React.FC = () => {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [selectedRenewPlan, setSelectedRenewPlan] = useState<string>(user?.subscriptionPlan || 'MONTHLY');
+    const [renewing, setRenewing] = useState(false);
     const [settings, setSettings] = useState<ClinicSettings>({
         clinicId: user?.uid || '',
         clinicName: '',
@@ -92,6 +95,27 @@ const Settings: React.FC = () => {
         }
     };
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const handleRenewEarly = async () => {
+        if (!window.confirm('Ajukan perpanjangan paket ini sekarang dan lanjut ke halaman pembayaran QRIS?')) return;
+        try {
+            setRenewing(true);
+            await api.put('/auth/renew', { subscriptionPlan: selectedRenewPlan });
+            toast.success('Permintaan perpanjangan dikirim. Mengalihkan ke halaman pembayaran...');
+            window.location.href = '/activation-pending';
+        } catch (e: any) {
+            toast.error(e?.message || 'Gagal mengajukan perpanjangan.');
+        } finally {
+            setRenewing(false);
+        }
+    };
+
+    const isClinicOwner = user && user.isAdmin !== 1 && (!user.role || user.role === 'OWNER' || user.role === 'SUPER_ADMIN');
+    const availablePlans = getSubscriptionPlansForUser(user?.customPrices);
+    const activeTier = (user?.tier as TierId) || 'STANDARD';
+    const validUntilMs = user?.validUntil ? new Date(user.validUntil).getTime() : NaN;
+    const daysLeft = !Number.isNaN(validUntilMs) ? Math.ceil((validUntilMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+    const isLifetime = !Number.isNaN(validUntilMs) && new Date(validUntilMs).getFullYear() >= 2100;
 
     const handleDownloadBackup = async () => {
         try {
@@ -292,6 +316,108 @@ const Settings: React.FC = () => {
 
             {/* Manajemen Pegawai (RBAC) */}
             <StaffManagementSection />
+
+            {/* Status Langganan & Tarif Perpanjangan */}
+            {isClinicOwner && (
+                <div className="bg-white dark:bg-dark-surface p-6 rounded-2xl shadow-soft border-2 border-gray-900 dark:border-gray-800 space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-sm font-black text-gray-400 uppercase tracking-[0.2em]">Langganan & Tarif Perpanjangan</h2>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                Pantau masa aktif dan nominal perpanjangan paket klinik Anda.
+                            </p>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider self-start ${
+                            isLifetime ? 'bg-emerald-100 text-emerald-700' :
+                            daysLeft !== null && daysLeft <= 7 ? 'bg-red-100 text-red-700' :
+                            'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
+                        }`}>
+                            {isLifetime ? 'Aktif Permanen' : daysLeft !== null ? `Sisa ${Math.max(0, daysLeft)} Hari` : 'Aktif'}
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                        <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">Paket Saat Ini</span>
+                            <span className="font-bold text-gray-900 dark:text-white">{getPlanInfo(user?.subscriptionPlan).name}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">Tier</span>
+                            <span className="font-bold text-gray-900 dark:text-white">{activeTier}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">Berakhir Pada</span>
+                            <span className="font-bold text-gray-900 dark:text-white">
+                                {isLifetime ? 'Aktif sangat panjang' : `${formatWibSafe(user?.validUntil, 'dd/MM/yyyy')} WIB`}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Pilih Paket Perpanjangan</label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {availablePlans.map((plan) => {
+                                const price = getPlanPrice(plan.id, activeTier, user?.customPrices);
+                                const isCustom = typeof user?.customPrices?.[plan.id as keyof CustomPrices] === 'number' && (user.customPrices[plan.id as keyof CustomPrices] || 0) > 0;
+                                return (
+                                    <label
+                                        key={plan.id}
+                                        className={`flex items-center justify-between p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                                            selectedRenewPlan === plan.id
+                                                ? 'border-primary-600 bg-primary-50/70 dark:bg-primary-900/20'
+                                                : 'border-gray-200 dark:border-gray-700 hover:border-primary-300'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2.5">
+                                            <input
+                                                type="radio"
+                                                name="settingsRenewPlan"
+                                                value={plan.id}
+                                                checked={selectedRenewPlan === plan.id}
+                                                onChange={(e) => setSelectedRenewPlan(e.target.value)}
+                                                className="text-primary-600 focus:ring-primary-500"
+                                            />
+                                            <div>
+                                                <div className="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                                                    {plan.name}
+                                                    {isCustom && (
+                                                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                                            Tarif Khusus
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="text-[10px] text-gray-400">{plan.duration}</div>
+                                            </div>
+                                        </div>
+                                        <span className="font-black text-primary-600 dark:text-primary-400 text-sm">
+                                            Rp{price.toLocaleString('id-ID')}
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                        <button
+                            type="button"
+                            onClick={handleRenewEarly}
+                            disabled={renewing}
+                            className="flex-1 px-5 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-all"
+                        >
+                            {renewing ? 'Memproses...' : 'Perpanjang / Bayar via QRIS'}
+                        </button>
+                        <a
+                            href="https://wa.me/6282333017615?text=Halo%20Admin,%20saya%20ingin%20konsultasi%20perpanjangan%20langganan%20KlinikMandiri"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-5 py-3 bg-[#25D366] hover:bg-[#128C7E] text-white font-black rounded-xl text-xs uppercase tracking-widest text-center transition-all"
+                        >
+                            Hubungi Admin (WA)
+                        </a>
+                    </div>
+                </div>
+            )}
 
             {/* Pencadangan Data (SaaS Feature) */}
             <div className="bg-white dark:bg-dark-surface p-6 rounded-2xl shadow-soft border-2 border-gray-900 dark:border-gray-800">

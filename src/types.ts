@@ -292,9 +292,40 @@ export const TIER_PRICES: Record<TierId, { monthly: number, yearly: number, twoY
   }
 };
 
-export const getPlanPrice = (planId: string, tierId: TierId = 'STANDARD') => {
-  const prices = TIER_PRICES[tierId];
-  if (planId === 'MONTHLY') return prices.monthly;
+export const EXTRA_SUBSCRIPTION_PLANS = [
+  { id: "MONTHLY_LAB", name: "Paket 1 Bulan + Upload Hasil Lab", duration: "per bulan" },
+];
+
+export const ALL_SUBSCRIPTION_PLANS = [
+  SUBSCRIPTION_PLANS[0],
+  ...EXTRA_SUBSCRIPTION_PLANS,
+  ...SUBSCRIPTION_PLANS.slice(1),
+];
+
+export type CustomPrices = Partial<Record<'MONTHLY' | 'MONTHLY_LAB' | 'YEARLY' | '2YEARS' | 'LIFETIME', number>>;
+
+export const getSubscriptionPlansForUser = (customPrices?: CustomPrices | null) => {
+  if (typeof customPrices?.MONTHLY_LAB === 'number' && customPrices.MONTHLY_LAB > 0) {
+    return ALL_SUBSCRIPTION_PLANS;
+  }
+  return SUBSCRIPTION_PLANS;
+};
+
+export const getPlanInfo = (planId?: string) => {
+  return ALL_SUBSCRIPTION_PLANS.find(p => p.id === planId) || SUBSCRIPTION_PLANS[0];
+};
+
+export const getPlanPrice = (
+  planId: string,
+  tierId: TierId = 'STANDARD',
+  customPrices?: CustomPrices | null
+) => {
+  const custom = customPrices?.[planId as keyof CustomPrices];
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) {
+    return custom;
+  }
+  const prices = TIER_PRICES[tierId] || TIER_PRICES.STANDARD;
+  if (planId === 'MONTHLY' || planId === 'MONTHLY_LAB') return prices.monthly;
   if (planId === 'YEARLY') return prices.yearly;
   if (planId === '2YEARS') return prices.twoYears;
   if (planId === 'LIFETIME') return prices.lifetime;

@@ -1,3 +1,4 @@
+
 import { broadcastDataSync, inferSyncResources, subscribeDataSync } from './utils/dataSync';
 import { getCached, setCache, invalidateCache } from './utils/apiCache';
 import toast from 'react-hot-toast';
@@ -177,6 +178,7 @@ const DEFAULT_CACHE_TTLS: Record<string, number> = {
   '/dashboard/stats': 20 * 1000,      // 20 detik
   '/patients/count': 60 * 1000,       // 60 detik
   '/notifications': 15 * 1000,        // 15 detik
+  '/settings': 5 * 60 * 1000,         // 5 menit
 };
 
 // Sinkronisasi Cross-Tab: Invalidate cache lokal saat tab lain melakukan mutasi

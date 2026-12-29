@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { SUBSCRIPTION_PLANS, getPlanPrice, TierId } from '../types';
+import { getSubscriptionPlansForUser, getPlanPrice, TierId } from '../types';
 import { api } from '../api';
 import toast from 'react-hot-toast';
 
@@ -19,7 +19,7 @@ export default function SubscriptionExpired() {
           window.location.href = '/activation-pending';
       }, 1500);
     } catch (e: any) {
-      toast.error(e?.response?.data?.error || 'Gagal mengajukan perpanjangan.');
+      toast.error(e?.message || 'Gagal mengajukan perpanjangan.');
     } finally {
       setLoading(false);
     }
@@ -75,7 +75,7 @@ export default function SubscriptionExpired() {
                 <hr className="mb-6 border-gray-100 dark:border-gray-800" />
                 <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4 uppercase tracking-widest">Pilih Paket Perpanjangan</h3>
                 <div className="space-y-3 mb-6">
-                    {SUBSCRIPTION_PLANS.map(plan => (
+                    {getSubscriptionPlansForUser(user?.customPrices).map(plan => (
                         <label 
                             key={plan.id} 
                             className={`flex flex-col p-4 border rounded-2xl cursor-pointer transition-all ${
@@ -96,7 +96,7 @@ export default function SubscriptionExpired() {
                                 <div className="flex-1">
                                     <div className="flex justify-between items-center">
                                         <div className="font-bold text-gray-900 dark:text-white text-sm">{plan.name}</div>
-                                        <div className="font-black text-primary-600 text-sm">Rp{getPlanPrice(plan.id, (user?.tier as TierId) || 'STANDARD').toLocaleString('id-ID')}</div>
+                                        <div className="font-black text-primary-600 text-sm">Rp{getPlanPrice(plan.id, (user?.tier as TierId) || 'STANDARD', user?.customPrices).toLocaleString('id-ID')}</div>
                                     </div>
                                     <div className="text-xs text-gray-500 mt-1 uppercase tracking-wider">{plan.duration}</div>
                                 </div>

@@ -5,9 +5,9 @@ import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { format, addMonths, addYears } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import { SUBSCRIPTION_PLANS } from '../types';
+import { ALL_SUBSCRIPTION_PLANS, CustomPrices, getPlanPrice, TierId } from '../types';
 import { subscribeDataSync } from '../utils/dataSync';
-import { formatToWIB } from '../utils/date';
+import { formatToWIB, formatWibSafe } from '../utils/date';
 
 interface ClinicEntry {
     id: string;
@@ -21,6 +21,7 @@ interface ClinicEntry {
     createdAt: string;
     lastLoginAt?: string;
     tier?: string;
+    customPrices?: CustomPrices | null;
 }
 
 function formatValidUntil(validUntil?: string) {
@@ -40,7 +41,7 @@ function AdminDashboard() {
   const { user, loading: authLoading, login: userLogin } = useAuth();
   const [clinics, setClinics] = useState<ClinicEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'clinics' | 'plans' | 'addons' | 'roadmap' | 'broadcast' | 'errorlogs' | 'd1metrics' | 'rmaudit'>('clinics');
+  const [activeTab, setActiveTab] = useState<'clinics' | 'plans' | 'addons' | 'broadcast' | 'errorlogs' | 'd1metrics' | 'rmaudit'>('clinics');
 
   // Patient Mutation Logs State (Super Hemat - Hanya 20 Baris)
   const [mutationLogs, setMutationLogs] = useState<any[]>([]);
@@ -154,11 +155,12 @@ function AdminDashboard() {
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingClinic, setEditingClinic] = useState<ClinicEntry | null>(null);
-  const [editForm, setEditForm] = useState({ 
+  const [editForm, setEditForm] = useState<any>({ 
       enabledFeatures: { anc: false, kb: false, immunization: false, dental: false, lab: false, reports: false, eye: false, systemic_physic: false, medicines: false, lab_upload: false },
       maxPatients: 0,
       maxUsers: 0,
-      tier: 'STANDARD'
+      tier: 'STANDARD',
+      customPrices: {} as CustomPrices
   });
 
   // Broadcast History State
@@ -303,12 +305,13 @@ function AdminDashboard() {
       validUntil: clinic.validUntil ? clinic.validUntil.split('T')[0] : '',
       enabledFeatures: { anc: false, kb: false, immunization: false, dental: false, lab: false, reports: false, eye: false, systemic_physic: false, medicines: false, lab_upload: false },
       maxPatients: (clinic as any).maxPatients || 0,
-      maxUsers: (clinic as any).maxUsers || 0
+      maxUsers: (clinic as any).maxUsers || 0,
+      customPrices: clinic.customPrices || {}
     });
 
     try {
         const features: any = await api.get(`/admin/clinics/${clinic.id}/features`);
-        setEditForm(prev => ({ ...prev, enabledFeatures: { ...prev.enabledFeatures, ...features } }));
+        setEditForm((prev: any) => ({ ...prev, enabledFeatures: { ...prev.enabledFeatures, ...features } }));
     } catch (e) {
         console.error("Gagal mengambil fitur klinik:", e);
     }
@@ -324,6 +327,7 @@ function AdminDashboard() {
               phone: editForm.phone,
               subscriptionPlan: editForm.subscriptionPlan,
               tier: editForm.tier,
+              customPrices: editForm.customPrices,
               validUntil: editForm.validUntil,
               maxPatients: editForm.maxPatients,
               maxUsers: editForm.maxUsers
@@ -600,9 +604,16 @@ function AdminDashboard() {
                         </span>
                     </td>
                     <td className="px-6 py-4">
-                        <span className="text-[10px] font-black bg-primary-100 dark:bg-primary-900/30 text-primary-600 px-3 py-1 rounded-full uppercase tracking-widest">
-                            {SUBSCRIPTION_PLANS.find(p => p.id === clinic.subscriptionPlan)?.name || clinic.subscriptionPlan}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                            <span className="text-[10px] font-black bg-primary-100 dark:bg-primary-900/30 text-primary-600 px-3 py-1 rounded-full uppercase tracking-widest">
+                                {ALL_SUBSCRIPTION_PLANS.find(p => p.id === clinic.subscriptionPlan)?.name || clinic.subscriptionPlan}
+                            </span>
+                            {clinic.customPrices && Object.keys(clinic.customPrices).length > 0 && (
+                                <span className="text-[9px] font-black bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2.5 py-0.5 rounded-full uppercase tracking-widest">
+                                    Tarif Khusus
+                                </span>
+                            )}
+                        </div>
                     </td>
                     <td className="px-6 py-4">
                         <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
@@ -668,7 +679,7 @@ function AdminDashboard() {
                             Jenis: {clinic.clinicType || '-'}
                         </span>
                         <span className="text-[10px] font-black bg-primary-50 dark:bg-primary-900/20 text-primary-600 px-3 py-1 rounded-full uppercase tracking-widest border border-primary-100 dark:border-primary-900/50">
-                            Paket: {SUBSCRIPTION_PLANS.find(p => p.id === clinic.subscriptionPlan)?.name || clinic.subscriptionPlan}
+                            Paket: {ALL_SUBSCRIPTION_PLANS.find(p => p.id === clinic.subscriptionPlan)?.name || clinic.subscriptionPlan}
                         </span>
                         <span className="text-[10px] font-black bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 px-3 py-1 rounded-full uppercase tracking-widest border border-emerald-100 dark:border-emerald-900/50">
                             Aktif sampai: {formatValidUntil(clinic.validUntil)}
@@ -879,8 +890,8 @@ function AdminDashboard() {
                       </div>
                       <div className="flex items-center gap-4 shrink-0">
                         <div className="text-right">
-                            <p className="text-[10px] text-gray-900 dark:text-gray-100 font-black">{log.createdAt ? new Date(log.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}</p>
-                            <p className="text-[9px] text-gray-400 font-bold uppercase">{log.createdAt ? new Date(log.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-'}</p>
+                            <p className="text-[10px] text-gray-900 dark:text-gray-100 font-black">{formatWibSafe(log.createdAt, 'HH:mm')} WIB</p>
+                            <p className="text-[9px] text-gray-400 font-bold uppercase">{formatWibSafe(log.createdAt, 'dd/MM/yyyy')}</p>
                         </div>
                         <button 
                             onClick={(e) => { e.stopPropagation(); deleteErrorLog(log.id); }}
@@ -900,7 +911,7 @@ function AdminDashboard() {
                             </div>
                             <div className="p-4 bg-gray-50 dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800">
                                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Waktu Kejadian</p>
-                                <p className="text-xs font-black text-gray-900 dark:text-white">{log.createdAt ? new Date(log.createdAt).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'medium' }) : '-'}</p>
+                                <p className="text-xs font-black text-gray-900 dark:text-white">{formatWibSafe(log.createdAt, 'dd/MM/yyyy HH:mm:ss')} WIB</p>
                             </div>
                             <div className="p-4 bg-gray-50 dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800">
                                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Browser / OS</p>
@@ -1152,7 +1163,7 @@ function AdminDashboard() {
                       <div className="flex justify-between py-2">
                         <span className="text-gray-500 font-medium">Terakhir Diperbarui</span>
                         <span className="font-mono font-bold text-gray-600 dark:text-gray-400">
-                          {d1Metrics.lastUpdated ? new Date(d1Metrics.lastUpdated).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-'} WIB
+                          {formatWibSafe(d1Metrics.lastUpdated, 'dd/MM/yyyy HH:mm:ss')} WIB
                         </span>
                       </div>
                     </div>
@@ -1250,7 +1261,7 @@ function AdminDashboard() {
                         return (
                           <tr key={log.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
                             <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
-                              {new Date(log.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              {formatWibSafe(log.createdAt, 'dd/MM/yyyy HH:mm')} WIB
                             </td>
                             <td className="px-4 py-3">
                               {isRestore ? (
@@ -1452,9 +1463,12 @@ function AdminDashboard() {
 
       {/* Edit Modal */}
       {isEditModalOpen && editingClinic && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-dark-surface rounded-2xl shadow-xl w-full max-w-md overflow-hidden transform transition-all">
-            <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setIsEditModalOpen(false); }}
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm"
+        >
+          <div className="bg-white dark:bg-dark-surface rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden transform transition-all">
+            <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0">
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Edit Klinik</h3>
               <button onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-500">
                 <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1463,7 +1477,7 @@ function AdminDashboard() {
               </button>
             </div>
             
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nama Klinik</label>
                 <input 
@@ -1498,11 +1512,11 @@ function AdminDashboard() {
                   onChange={e => setEditForm({...editForm, subscriptionPlan: e.target.value})} 
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
                 >
-                  {SUBSCRIPTION_PLANS.map(plan => (
+                  {ALL_SUBSCRIPTION_PLANS.map(plan => (
                     <option key={plan.id} value={plan.id}>{plan.name} ({plan.duration})</option>
                   ))}
-                  {/* Fallback existing plans if not in SUBSCRIPTION_PLANS */}
-                  {!SUBSCRIPTION_PLANS.find(p => p.id === editForm.subscriptionPlan) && (
+                  {/* Fallback existing plans if not in ALL_SUBSCRIPTION_PLANS */}
+                  {!ALL_SUBSCRIPTION_PLANS.find(p => p.id === editForm.subscriptionPlan) && (
                      <option value={editForm.subscriptionPlan}>{editForm.subscriptionPlan}</option>
                   )}
                 </select>
@@ -1523,6 +1537,54 @@ function AdminDashboard() {
                 </div>
                 <p className="text-[10px] text-gray-400 mt-1 italic leading-tight">Tier Pro mengaktifkan statistik bisnis lanjutan di dashboard klien.</p>
               </div>
+              <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-900/10">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-black text-amber-800 dark:text-amber-300 uppercase tracking-wider">Tarif Khusus Klinik (Opsional)</label>
+                  {editForm.customPrices && Object.keys(editForm.customPrices).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, customPrices: {} })}
+                      className="text-[10px] font-bold text-red-600 hover:underline"
+                    >
+                      Reset ke Default
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 mb-3 leading-tight">
+                  Kosongkan untuk memakai harga general. Isi nominal (Rp) jika klinik ini memiliki tarif langganan khusus.
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {ALL_SUBSCRIPTION_PLANS.map(plan => {
+                    const defaultPrice = getPlanPrice(plan.id, (editForm.tier as TierId) || 'STANDARD');
+                    const currentVal = editForm.customPrices?.[plan.id as keyof CustomPrices] ?? '';
+                    return (
+                      <div key={plan.id}>
+                        <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                          {plan.name}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          placeholder={`Default: ${defaultPrice.toLocaleString('id-ID')}`}
+                          value={currentVal}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            const next = { ...(editForm.customPrices || {}) };
+                            if (!raw || Number(raw) <= 0) {
+                              delete next[plan.id as keyof CustomPrices];
+                            } else {
+                              next[plan.id as keyof CustomPrices] = Number(raw);
+                            }
+                            setEditForm({ ...editForm, customPrices: next });
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Masa Aktif (Hingga Tanggal)</label>
                 <div className="flex gap-2">
@@ -1536,7 +1598,7 @@ function AdminDashboard() {
                         type="button"
                         onClick={() => {
                             let newDate = new Date();
-                            if (editForm.subscriptionPlan === 'MONTHLY') newDate = addMonths(newDate, 1);
+                            if (editForm.subscriptionPlan === 'MONTHLY' || editForm.subscriptionPlan === 'MONTHLY_LAB') newDate = addMonths(newDate, 1);
                             else if (editForm.subscriptionPlan === '2YEARS') newDate = addYears(newDate, 2);
                             else if (editForm.subscriptionPlan === 'LIFETIME') newDate = addYears(newDate, 100);
                             else newDate = addYears(newDate, 1); // Default for YEARLY
@@ -1622,7 +1684,7 @@ function AdminDashboard() {
               </div>
             </div>
             
-            <div className="px-6 py-4 bg-gray-50 dark:bg-gray-800/50 flex justify-end gap-3">
+            <div className="px-6 py-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3 shrink-0">
               <button 
                 onClick={() => setIsEditModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"

@@ -9,7 +9,7 @@ import { formatRupiah, parseRupiah } from '../utils/format';
 
 import { ExaminationDetailModal } from '../components/ExaminationDetailModal';
 import { getExaminationQueueLabel, getExaminationUnitLabel } from '../utils/clinic';
-import { broadcastPatientQueueUpdate } from '../utils/patientQueueSync';
+import { broadcastPatientQueueUpdate } from '../utils/dataSync';
 import { subscribeDataSync } from '../utils/dataSync';
 import { formatWibSafe } from '../utils/date';
 

@@ -108,26 +108,3 @@ export function invalidateCache(prefix: string): void {
     }
   }
 }
-
-/**
- * Bersihkan seluruh cache aplikasi.
- */
-export function clearAllCache(): void {
-  store.clear();
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k && k.startsWith(CACHE_STORAGE_PREFIX)) {
-          keysToRemove.push(k);
-        }
-      }
-      for (const k of keysToRemove) {
-        window.localStorage.removeItem(k);
-      }
-    } catch {
-      // Abaikan
-    }
-  }
-}

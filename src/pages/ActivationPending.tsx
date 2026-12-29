@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { SUBSCRIPTION_PLANS, getPlanPrice, TierId } from '../types';
+import { getPlanInfo, getPlanPrice, TierId } from '../types';
 import { QRCodeSVG } from 'qrcode.react';
 import { generateDynamicQRIS } from '../utils/qris';
 
@@ -14,9 +14,9 @@ function ActivationPending() {
   if (!user) return <Navigate to="/login" replace />;
   if (user.status === 'active') return <Navigate to="/" replace />;
 
-  const plan = SUBSCRIPTION_PLANS.find(p => p.id === user.subscriptionPlan) || SUBSCRIPTION_PLANS[0];
+  const plan = getPlanInfo(user.subscriptionPlan);
   const tierId = (user.tier as TierId) || 'STANDARD';
-  const totalPrice = getPlanPrice(plan.id, tierId);
+  const totalPrice = getPlanPrice(plan.id, tierId, user.customPrices);
 
   const handleRefresh = async () => {
     await refreshUser();

@@ -17,7 +17,7 @@ import { getExamPageTitle, isDentalClinicType } from "../utils/clinic";
 import { SoapSection } from "../components/ExaminationForm/SoapSection";
 import { SpecialtySection } from "../components/ExaminationForm/SpecialtySection";
 import { MedicineSection } from "../components/ExaminationForm/MedicineSection";
-import { broadcastPatientQueueUpdate } from "../utils/patientQueueSync";
+import { broadcastPatientQueueUpdate } from "../utils/dataSync";
 import { useFeatures } from "../hooks/useFeatures";
 
 const schema = z.object({

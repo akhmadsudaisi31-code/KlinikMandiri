@@ -141,12 +141,26 @@ auth.post('/register', async (c) => {
   }
 })
 
+const parseCustomPrices = (raw: unknown): Record<string, number> | null => {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw as Record<string, number>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
 auth.post('/login', async (c) => {
   const body = await c.req.json()
   
   let userType = 'OWNER';
   let user: any = await c.env.DB.prepare(
-    'SELECT id, name, email, password, status, isAdmin, clinicType, validUntil, tier FROM clinics WHERE email = ?'
+    'SELECT id, name, email, password, status, isAdmin, clinicType, validUntil, tier, customPrices FROM clinics WHERE email = ?'
   ).bind(body.email).first();
 
   if (!user) {
@@ -164,14 +178,18 @@ auth.post('/login', async (c) => {
 
   let clinicStatus = user.status;
   let clinicValidUntil = user.validUntil;
+  let clinicTier = user.tier;
+  let clinicCustomPrices = parseCustomPrices(user.customPrices);
 
   if (userType !== 'OWNER') {
       const parentClinic: any = await c.env.DB.prepare(
-          'SELECT status, validUntil FROM clinics WHERE id = ?'
+          'SELECT status, validUntil, tier, customPrices FROM clinics WHERE id = ?'
       ).bind(user.clinicId).first();
       if (parentClinic) {
           clinicStatus = parentClinic.status;
           clinicValidUntil = parentClinic.validUntil;
+          clinicTier = parentClinic.tier;
+          clinicCustomPrices = parseCustomPrices(parentClinic.customPrices);
       }
   }
 
@@ -203,6 +221,8 @@ auth.post('/login', async (c) => {
       isAdmin: userType === 'OWNER' ? user.isAdmin : 0,
       clinicType: userType === 'OWNER' ? user.clinicType : undefined,
       validUntil: userType === 'OWNER' ? user.validUntil : undefined,
+      tier: clinicTier || 'STANDARD',
+      customPrices: clinicCustomPrices,
       role: userType === 'OWNER' ? 'OWNER' : user.role
     } 
   })
@@ -211,7 +231,7 @@ auth.post('/login', async (c) => {
 auth.get('/me', async (c) => {
     const payload: any = c.get('jwtPayload')
     const clinic: any = await c.env.DB.prepare(`
-        SELECT c.id, c.name, c.email as clinicEmail, c.phone, c.status, c.isAdmin, c.subscriptionPlan, c.clinicType, c.validUntil, s.enabledFeatures_json 
+        SELECT c.id, c.name, c.email as clinicEmail, c.phone, c.status, c.isAdmin, c.subscriptionPlan, c.clinicType, c.tier, c.customPrices, c.validUntil, s.enabledFeatures_json 
         FROM clinics c
         LEFT JOIN clinic_settings s ON c.id = s.clinicId
         WHERE c.id = ?
@@ -219,10 +239,14 @@ auth.get('/me', async (c) => {
     
     if (!clinic) return c.json({ error: 'Klinik tidak ditemukan' }, 404);
 
+    const customPrices = parseCustomPrices(clinic.customPrices);
+
     if (!payload.role || payload.role === 'OWNER') {
         return c.json({
             ...clinic,
             email: clinic.clinicEmail,
+            tier: clinic.tier || 'STANDARD',
+            customPrices,
             role: 'OWNER',
             features: clinic.enabledFeatures_json ? (typeof clinic.enabledFeatures_json === 'string' ? JSON.parse(clinic.enabledFeatures_json) : clinic.enabledFeatures_json) : {}
         })
@@ -241,6 +265,8 @@ auth.get('/me', async (c) => {
         isAdmin: clinic.isAdmin,
         subscriptionPlan: clinic.subscriptionPlan,
         clinicType: clinic.clinicType,
+        tier: clinic.tier || 'STANDARD',
+        customPrices,
         validUntil: clinic.validUntil,
         features: clinic.enabledFeatures_json ? (typeof clinic.enabledFeatures_json === 'string' ? JSON.parse(clinic.enabledFeatures_json) : clinic.enabledFeatures_json) : {}
     });
@@ -299,27 +325,7 @@ auth.post('/reset-password', async (c) => {
     if (!email) return c.json({ error: 'Email wajib diisi' }, 400)
 
     try {
-        // 1. Cek apakah email terdaftar
-        const user: any = await c.env.DB.prepare('SELECT id, name FROM clinics WHERE email = ?').bind(email).first()
-        
-        if (user) {
-            // 2. Generate reset token
-            const resetToken = crypto.randomUUID()
-            
-            // 3. Simpan token ke DB dengan expiry 1 jam
-            // TODO: Buat tabel password_reset_tokens (token TEXT PK, email TEXT, expiresAt DATETIME)
-            // Saat ini token hanya di-log untuk keperluan debugging lokal
-            
-            // 4. Buat link dinamis berdasarkan origin request (bukan hardcoded localhost)
-            const origin = c.req.header('Origin') || 'https://klinikmandiri.pages.dev'
-            const resetLink = `${origin}/reset-password?token=${resetToken}&email=${encodeURIComponent(email)}`
-            
-            console.log(`[AUTH] Reset Password requested for ${email} (${user.name})`)
-            console.log(`[AUTH] RESET LINK: ${resetLink}`)
-            
-            // 5. TODO: Kirim email via Resend ketika token sudah disimpan di DB
-            // if (c.env.RESEND_API_KEY) { await sendResetEmail(c.env, email, resetLink) }
-        }
+        await c.env.DB.prepare('SELECT id, name FROM clinics WHERE email = ?').bind(email).first()
 
         // Selalu return sukses (Security best practice: jangan kasih tau apakah email terdaftar atau tidak)
         return c.json({ success: true, message: 'Jika email Anda terdaftar, link reset password akan dikirim.' })

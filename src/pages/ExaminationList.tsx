@@ -3,7 +3,7 @@ import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import { getWibCurrentDateString, formatWibSafe } from '../utils/date';
+import { getWibCurrentDateString, formatWibSafe, parseWibDate } from '../utils/date';
 import { 
     Patient, 
     ClinicSettings
@@ -11,12 +11,35 @@ import {
 import { api } from '../api';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import { subscribePatientQueueUpdate, PatientQueueUpdateDetail } from '../utils/patientQueueSync';
-import { subscribeDataSync } from '../utils/dataSync';
+import { subscribeDataSync, DataSyncDetail } from '../utils/dataSync';
 import { getExaminationUnitLabel, getExaminationQueueLabel } from '../utils/clinic';
 import SickLeaveCertificate from '../components/SickLeaveCertificate';
 
 const OPTIMISTIC_QUEUE_HIDE_MS = 3000;
+
+function toTimestampMs(dateStr?: string): number {
+    return parseWibDate(dateStr)?.getTime() ?? 0;
+}
+
+function compareQueuePatients(
+    a: Patient,
+    b: Patient,
+    latestExaminationAt?: Record<string, string>
+): number {
+    const aQueued = a.poli === 'Pemeriksaan';
+    const bQueued = b.poli === 'Pemeriksaan';
+    if (aQueued !== bQueued) return aQueued ? -1 : 1;
+
+    if (aQueued && bQueued) {
+        const diff = toTimestampMs(a.updatedAt || a.createdAt) - toTimestampMs(b.updatedAt || b.createdAt);
+        return diff !== 0 ? diff : (a.rm || '').localeCompare(b.rm || '');
+    }
+
+    const aDoneMs = toTimestampMs(latestExaminationAt?.[a.id] || a.updatedAt || a.createdAt);
+    const bDoneMs = toTimestampMs(latestExaminationAt?.[b.id] || b.updatedAt || b.createdAt);
+    const diff = bDoneMs - aDoneMs;
+    return diff !== 0 ? diff : (b.rm || '').localeCompare(a.rm || '');
+}
 
 function ExaminationList() {
     const [patients, setPatients] = useState<Patient[]>([]);
@@ -128,7 +151,7 @@ function ExaminationList() {
     useEffect(() => {
         if (!user) return;
 
-        const unsubscribeQueueSync = subscribePatientQueueUpdate((detail: PatientQueueUpdateDetail) => {
+        const unsubscribeDataSync = subscribeDataSync(['patients', 'examinations'], (detail: DataSyncDetail) => {
             if (detail.action === 'dequeue' && detail.patientId) {
                 setPatients((prev) => prev.map((p) => 
                     p.id === detail.patientId ? { ...p, poli: 'Selesai' as any } : p
@@ -142,26 +165,20 @@ function ExaminationList() {
                     delete next[detail.patient!.id];
                     return next;
                 });
-                // Inline upsert logic to avoid closure issues
                 setPatients(prev => {
                     if (detail.patient!.poli !== 'Pemeriksaan') return prev;
                     const next = prev.filter(p => p.id !== detail.patient!.id);
                     next.push(detail.patient!);
-                    next.sort((a, b) => new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime());
+                    next.sort((a, b) => compareQueuePatients(a, b));
                     return next;
                 });
                 return;
             }
             fetchPatients();
-        });
-
-        const unsubscribeDataSync = subscribeDataSync(['patients', 'examinations'], () => {
-            fetchPatients();
             fetchExaminations();
         });
 
         return () => {
-            unsubscribeQueueSync();
             unsubscribeDataSync();
         };
     }, [user, fetchPatients, fetchExaminations]);
@@ -282,14 +299,7 @@ function ExaminationList() {
             }
 
             return false;
-        }).sort((a, b) => {
-            // Urutan antrian: yang paling lama menunggu di atas (berdasarkan updatedAt)
-            if (a.poli === 'Pemeriksaan' && b.poli === 'Pemeriksaan') {
-                return new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime();
-            }
-            // Untuk yang selesai: yang paling baru diperiksa di atas
-            return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
-        });
+        }).sort((a, b) => compareQueuePatients(a, b, latestExaminationAt));
     }, [patients, optimisticallyHiddenPatientIds, latestExaminationAt, selectedDate]);
 
     const filteredPatients = activePatients.filter(p => {

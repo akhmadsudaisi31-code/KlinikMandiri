@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
+import { useClickOutside } from '../hooks/useClickOutside';
 
 interface GenericSearchableSelectProps {
     options: string[];
@@ -24,18 +25,8 @@ export function GenericSearchableSelect({
         option.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-            }
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, [wrapperRef]);
+    const closeDropdown = useCallback(() => setIsOpen(false), []);
+    useClickOutside(wrapperRef, closeDropdown);
 
     const handleSelect = (val: string) => {
         onChange(val);

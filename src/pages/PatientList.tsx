@@ -6,7 +6,7 @@ import { Patient } from '../types';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getExaminationQueueLabel, getExaminationUnitLabel } from '../utils/clinic';
-import { broadcastPatientQueueUpdate } from '../utils/patientQueueSync';
+import { broadcastPatientQueueUpdate } from '../utils/dataSync';
 import { subscribeDataSync } from '../utils/dataSync';
 import { formatToWIB } from '../utils/date';
 import { ConfirmationModal } from '../components/ConfirmationModal';

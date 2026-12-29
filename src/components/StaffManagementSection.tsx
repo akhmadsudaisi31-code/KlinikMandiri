@@ -43,7 +43,7 @@ export const StaffManagementSection: React.FC = () => {
             setFormData({ name: '', email: '', password: '', role: 'DOKTER' });
             fetchStaff();
         } catch (e: any) {
-            toast.error(e?.response?.data?.error || 'Gagal menambahkan staf');
+            toast.error(e?.message || 'Gagal menambahkan staf');
         } finally {
             setSaving(false);
         }
@@ -56,7 +56,7 @@ export const StaffManagementSection: React.FC = () => {
             toast.success('Staf berhasil dihapus');
             fetchStaff();
         } catch (e: any) {
-            toast.error(e?.response?.data?.error || 'Gagal menghapus staf');
+            toast.error(e?.message || 'Gagal menghapus staf');
         }
     };
 
