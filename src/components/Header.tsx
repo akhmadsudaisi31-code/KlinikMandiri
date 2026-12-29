@@ -119,6 +119,14 @@ function Header() {
 
       if (!isMounted) return;
 
+      if (user && user.isAdmin !== 1) {
+        api.get('/broadcast')
+          .then((res: any) => {
+            if (isMounted) setBroadcasts(Array.isArray(res?.items) ? res.items : []);
+          })
+          .catch(() => {});
+      }
+
       // Jika tidak ada notifikasi yang belum dibaca, pastikan bunyinya berhenti
       if (notifs.length === 0) {
           stopNotificationLoop();
@@ -355,7 +363,7 @@ function Header() {
                       const nextOpen = !isBroadcastOpen;
                       setIsBroadcastOpen(nextOpen);
                       if (nextOpen) {
-                        api.get('/broadcast')
+                        api.get('/broadcast', { bypassCache: true })
                           .then((res: any) => setBroadcasts(Array.isArray(res?.items) ? res.items : []))
                           .catch(() => {});
                       }

@@ -197,6 +197,8 @@ function invalidateLocalCacheForEndpoint(endpoint: string) {
     invalidateCache('/dashboard/stats');
   } else if (endpoint.includes('/notifications')) {
     invalidateCache('/notifications');
+  } else if (endpoint.includes('/admin/broadcast')) {
+    invalidateCache('/broadcast');
   } else {
     invalidateCache(endpoint);
   }
