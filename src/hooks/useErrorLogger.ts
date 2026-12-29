@@ -71,6 +71,10 @@ export function useErrorLogger(user?: { uid?: string; email?: string } | null) {
 
     // Handler untuk uncaught JS errors
     const onError = (event: ErrorEvent) => {
+      const source = event.filename || event.error?.stack || '';
+      if (/^(chrome|moz|safari|edge)-extension:\/\//i.test(source) || /(chrome|moz|safari|edge)-extension:\/\//i.test(event.error?.stack || '')) {
+        return;
+      }
       const key = `js:${event.message}`;
       if (isRateLimited(key)) return;
       markSent(key);
@@ -83,6 +87,10 @@ export function useErrorLogger(user?: { uid?: string; email?: string } | null) {
     // Handler untuk unhandled promise rejections
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
       const err = event.reason;
+      const stack = err?.stack || '';
+      if (/(chrome|moz|safari|edge)-extension:\/\//i.test(stack)) {
+        return;
+      }
       const key = `promise:${err?.message || String(err)}`;
       if (isRateLimited(key)) return;
       markSent(key);

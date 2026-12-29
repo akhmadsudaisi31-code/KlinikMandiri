@@ -1003,29 +1003,26 @@ medical.get('/dashboard/stats', async (c) => {
   const endIso = new Date(`${wibTimeStr}T23:59:59.999+07:00`).toISOString()
 
   try {
-    const [counters, examsRes, broadcastRes] = await Promise.all([
+    const [counters, examsRes] = await Promise.all([
       getClinicCounters(c.env.DB, clinicId),
-      c.env.DB.prepare('SELECT COUNT(*) as total FROM examinations WHERE clinicId = ? AND createdAt >= ? AND createdAt <= ?').bind(clinicId, startIso, endIso).first(),
-      c.env.DB.prepare('SELECT message FROM broadcasts ORDER BY createdAt DESC LIMIT 1').first()
+      c.env.DB.prepare('SELECT COUNT(*) as total FROM examinations WHERE clinicId = ? AND createdAt >= ? AND createdAt <= ?').bind(clinicId, startIso, endIso).first()
     ])
 
     const totalPatients = counters.totalPatients
     const todayExaminations = (examsRes as any)?.total || 0
     const medicineStock = counters.totalMedicines
-    const announcement = (broadcastRes as any)?.message || null
 
     const result = {
       totalPatients,
       todayExaminations,
-      medicineStock,
-      announcement
+      medicineStock
     }
 
     setEdgeCache(cacheKey, result, 20) // cache 20 detik di Worker isolate
     return c.json(result)
   } catch (err: any) {
     console.error("Dashboard stats error:", err)
-    return c.json({ totalPatients: 0, todayExaminations: 0, medicineStock: 0, announcement: null })
+    return c.json({ totalPatients: 0, todayExaminations: 0, medicineStock: 0 })
   }
 })
 

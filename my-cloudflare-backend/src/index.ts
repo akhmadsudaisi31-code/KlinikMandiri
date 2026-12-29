@@ -8,6 +8,7 @@ import settings from './routes/settings'
 import sks from './routes/sks'
 import errorLogs from './routes/errorLogs'
 import upload from './routes/upload'
+import { getEdgeCache, setEdgeCache } from './utils/cache'
 
 type Bindings = {
   DB: D1Database
@@ -155,13 +156,21 @@ app.route('/api/sks', sks)
 app.route('/api/upload', upload)
 app.route('/api', errorLogs)
 
-// Global Broadcast GET for clinic users
+// Global Broadcast GET for clinic users (edge cached 60s)
 app.get('/api/broadcast', async (c) => {
+    const cacheKey = 'global_broadcasts';
+    const cached = getEdgeCache(cacheKey);
+    if (cached !== null) return c.json(cached);
+
     try {
-        const lastBroadcast = await c.env.DB.prepare('SELECT message FROM broadcasts ORDER BY createdAt DESC LIMIT 1').first();
-        return c.json(lastBroadcast || { message: null });
+        const { results } = await c.env.DB.prepare(
+            "SELECT id, message, createdAt FROM broadcasts WHERE createdAt >= datetime('now', '-14 days') ORDER BY createdAt DESC LIMIT 10"
+        ).all();
+        const payload = { items: results || [] };
+        setEdgeCache(cacheKey, payload, 60);
+        return c.json(payload);
     } catch (e) {
-        return c.json({ message: null });
+        return c.json({ items: [] });
     }
 });
 

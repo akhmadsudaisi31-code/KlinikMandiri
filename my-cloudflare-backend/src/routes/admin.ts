@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
-import { getEdgeCache, setEdgeCache } from '../utils/cache'
+import { getEdgeCache, setEdgeCache, invalidateEdgeCache } from '../utils/cache'
 import { parseCustomPrices, serializeCustomPrices } from '../utils/customPrices'
 
 type Bindings = {
@@ -264,6 +264,7 @@ admin.get('/broadcasts', async (c) => {
 admin.delete('/broadcasts/:id', async (c) => {
     const id = c.req.param('id')
     await c.env.DB.prepare('DELETE FROM broadcasts WHERE id = ?').bind(id).run()
+    invalidateEdgeCache('global_broadcasts')
     return c.json({ success: true })
 })
 
@@ -281,6 +282,7 @@ admin.post('/broadcast', async (c) => {
         .bind(crypto.randomUUID(), message).run()
     }
 
+    invalidateEdgeCache('global_broadcasts')
     return c.json({ success: true })
 })
 

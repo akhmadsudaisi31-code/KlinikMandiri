@@ -19,14 +19,16 @@ errorLogs.post('/errors', async (c) => {
   try {
     const body = await c.req.json()
     const errMsg = body.errorMessage || ''
+    const errStack = body.errorStack || ''
     
-    // Jangan catat error D1 limit / 429 ke database agar tidak membuang write rows
+    // Jangan catat error D1 limit / 429 / ekstensi browser ke database agar tidak membuang write rows
     if (
       errMsg.includes("exceeded D1's free tier daily row read limit") || 
       errMsg.includes("D1_ERROR") ||
       errMsg.includes("429") ||
       errMsg.includes("pemeliharaan") ||
-      errMsg.includes("sibuk")
+      errMsg.includes("sibuk") ||
+      /(chrome|moz|safari|edge)-extension:\/\//i.test(errStack)
     ) {
       return c.json({ ok: true, skipped: true })
     }

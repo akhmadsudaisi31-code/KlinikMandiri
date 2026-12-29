@@ -172,6 +172,7 @@ const DEFAULT_CACHE_TTLS: Record<string, number> = {
   '/dashboard/stats': 20 * 1000,      // 20 detik
   '/patients/count': 60 * 1000,       // 60 detik
   '/notifications': 15 * 1000,        // 15 detik
+  '/broadcast': 60 * 1000,            // 60 detik
   '/settings': 5 * 60 * 1000,         // 5 menit
 };
 

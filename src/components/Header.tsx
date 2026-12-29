@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -7,9 +7,21 @@ import toast from 'react-hot-toast';
 import { Notification } from '../types';
 import { startNotificationLoop, stopNotificationLoop } from '../utils/audio';
 import { isDentalClinicType } from '../utils/clinic';
-import { formatValidUntil } from '../utils/date';
+import { formatValidUntil, formatWibSafe } from '../utils/date';
 import { broadcastPatientQueueUpdate, subscribeDataSync } from '../utils/dataSync';
 import { useFeatures } from '../hooks/useFeatures';
+import { useClickOutside } from '../hooks/useClickOutside';
+
+interface BroadcastItem {
+  id: string;
+  message: string;
+  createdAt: string;
+}
+
+interface BroadcastInboxState {
+  readIds: string[];
+  deletedIds: string[];
+}
 
 function Header() {
   const { user, logout } = useAuth();
@@ -18,9 +30,77 @@ function Header() {
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
+  const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
+  const [inboxState, setInboxState] = useState<BroadcastInboxState>({ readIds: [], deletedIds: [] });
+  const broadcastRef = useRef<HTMLDivElement>(null);
   const { theme, toggleTheme } = useTheme();
   const isDentalClinic = isDentalClinicType(user?.clinicType);
   const processedNotifs = React.useRef<Set<string>>(new Set());
+
+  const closeBroadcast = useCallback(() => setIsBroadcastOpen(false), []);
+  useClickOutside(broadcastRef, closeBroadcast);
+
+  const storageKey = user?.uid ? `broadcast_inbox_${user.uid}` : null;
+
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setInboxState({
+          readIds: Array.isArray(parsed?.readIds) ? parsed.readIds : [],
+          deletedIds: Array.isArray(parsed?.deletedIds) ? parsed.deletedIds : [],
+        });
+      } else {
+        setInboxState({ readIds: [], deletedIds: [] });
+      }
+    } catch {
+      setInboxState({ readIds: [], deletedIds: [] });
+    }
+  }, [storageKey]);
+
+  const updateInboxState = (next: BroadcastInboxState) => {
+    setInboxState(next);
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Abaikan jika storage penuh
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!user || user.isAdmin === 1) {
+      setBroadcasts([]);
+      return;
+    }
+    api.get('/broadcast')
+      .then((res: any) => {
+        setBroadcasts(Array.isArray(res?.items) ? res.items : []);
+      })
+      .catch(() => {});
+  }, [user?.uid, user?.isAdmin]);
+
+  const visibleBroadcasts = broadcasts.filter((b) => !inboxState.deletedIds.includes(b.id));
+  const unreadBroadcastCount = visibleBroadcasts.filter((b) => !inboxState.readIds.includes(b.id)).length;
+
+  const markBroadcastRead = (id: string) => {
+    if (inboxState.readIds.includes(id)) return;
+    updateInboxState({ ...inboxState, readIds: [...inboxState.readIds, id] });
+  };
+
+  const markAllBroadcastsRead = () => {
+    const allIds = Array.from(new Set([...inboxState.readIds, ...visibleBroadcasts.map((b) => b.id)]));
+    updateInboxState({ ...inboxState, readIds: allIds });
+  };
+
+  const deleteBroadcastItem = (id: string) => {
+    if (inboxState.deletedIds.includes(id)) return;
+    updateInboxState({ ...inboxState, deletedIds: [...inboxState.deletedIds, id] });
+  };
 
   // Listener Notifikasi Realtime (Polling Fallback)
   const fetchNotifications = React.useCallback(async (isMounted = true) => {
@@ -265,6 +345,111 @@ function Header() {
                   </svg>
                 )}
               </button>
+
+              {/* Notification Bell (Broadcasts) */}
+              {user.isAdmin !== 1 && (
+                <div className="relative" ref={broadcastRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOpen = !isBroadcastOpen;
+                      setIsBroadcastOpen(nextOpen);
+                      if (nextOpen) {
+                        api.get('/broadcast')
+                          .then((res: any) => setBroadcasts(Array.isArray(res?.items) ? res.items : []))
+                          .catch(() => {});
+                      }
+                    }}
+                    className={`relative p-2 rounded-full transition-colors ${
+                      unreadBroadcastCount > 0
+                        ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40'
+                        : 'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
+                    }`}
+                    title="Notifikasi & Pengumuman"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-6 h-6">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                    </svg>
+                    {unreadBroadcastCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white shadow ring-2 ring-white dark:ring-gray-900 animate-pulse">
+                        {unreadBroadcastCount > 9 ? '9+' : unreadBroadcastCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {isBroadcastOpen && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl z-[80] overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                        <div>
+                          <h3 className="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight">Notifikasi</h3>
+                          <p className="text-[10px] text-gray-400 font-bold">
+                            {unreadBroadcastCount > 0 ? `${unreadBroadcastCount} belum dibaca` : 'Semua sudah dibaca'}
+                          </p>
+                        </div>
+                        {unreadBroadcastCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllBroadcastsRead}
+                            className="text-[11px] font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400"
+                          >
+                            Tandai semua dibaca
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+                        {visibleBroadcasts.length === 0 ? (
+                          <div className="py-10 text-center text-xs text-gray-400 font-medium">
+                            Tidak ada notifikasi.
+                          </div>
+                        ) : (
+                          visibleBroadcasts.map((item) => {
+                            const isRead = inboxState.readIds.includes(item.id);
+                            return (
+                              <div
+                                key={item.id}
+                                className={`p-4 space-y-2 transition-colors ${
+                                  isRead ? 'bg-white dark:bg-gray-900 opacity-75' : 'bg-amber-50/60 dark:bg-amber-900/10'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-center gap-1.5">
+                                    {!isRead && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />}
+                                    <span className="text-[10px] font-bold text-gray-400">
+                                      {formatWibSafe(item.createdAt, 'dd/MM/yyyy HH:mm')} WIB
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {!isRead && (
+                                      <button
+                                        type="button"
+                                        onClick={() => markBroadcastRead(item.id)}
+                                        className="text-[10px] font-bold text-primary-600 hover:underline dark:text-primary-400"
+                                      >
+                                        Tandai baca
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteBroadcastItem(item.id)}
+                                      className="text-[10px] font-bold text-red-500 hover:underline"
+                                    >
+                                      Hapus
+                                    </button>
+                                  </div>
+                                </div>
+                                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line">
+                                  {item.message}
+                                </p>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* User Info (Desktop) */}
               <button
