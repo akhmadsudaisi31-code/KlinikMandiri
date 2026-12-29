@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 const API_URL = `${API_BASE_URL}/errors`;
 const BUILD_VERSION = import.meta.env.VITE_BUILD_VERSION || 'unknown';

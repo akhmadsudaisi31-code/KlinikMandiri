@@ -3,6 +3,7 @@ import { broadcastDataSync, inferSyncResources, subscribeDataSync } from './util
 import { getCached, setCache, invalidateCache } from './utils/apiCache';
 import toast from 'react-hot-toast';
 import { reportError } from './hooks/useErrorLogger';
+import { API_BASE_URL, isProd } from './utils/apiConfig';
 
 // Special error class for duplicate examination (HTTP 409)
 export class DuplicateExaminationError extends Error {
@@ -26,14 +27,7 @@ export class DuplicatePatientError extends Error {
   }
 }
 
-const isProd = window.location.hostname === 'klinikmandiri.pages.dev' || 
-               window.location.hostname === 'satset-rm.pages.dev';
-
-const PROD_API_URL = 'https://my-cloudflare-backend.praktek-mandiri.workers.dev/api';
-const DEV_API_URL = import.meta.env.VITE_API_URL || PROD_API_URL;
-
-// Di production, JANGAN gunakan env var, paksa pakai PROD_API_URL
-export const API_BASE_URL = isProd ? PROD_API_URL : DEV_API_URL;
+export { API_BASE_URL };
 
 // Prevent toast spam
 const lastErrorTimes: Record<string, number> = {};
