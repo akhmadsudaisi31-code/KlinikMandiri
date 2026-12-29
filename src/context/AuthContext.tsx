@@ -36,13 +36,16 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  * Decode JWT payload tanpa verifikasi signature (client-side only).
  * Dipakai untuk cek waktu expire token sebelum hit backend.
  */
-function getTokenExpiry(token: string): number | null {
+function parseTokenPayload(token: string): { exp?: number; status?: string } | null {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return payload.exp ?? null; // Unix timestamp detik
+    return JSON.parse(atob(token.split('.')[1]));
   } catch {
     return null;
   }
+}
+
+function getTokenExpiry(token: string): number | null {
+  return parseTokenPayload(token)?.exp ?? null;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -140,8 +143,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
 
-      // Jadwalkan auto-refresh token setelah berhasil refresh user
-      scheduleTokenRefresh(token);
+      // Jika status akun di server berubah (misal baru diaktifkan admin), segarkan JWT token agar backend tidak 403
+      const currentPayload = parseTokenPayload(token);
+      if (currentPayload && currentPayload.status !== data.status) {
+        await silentRefreshToken();
+      } else {
+        scheduleTokenRefresh(token);
+      }
     } catch (e: any) {
       // api.ts sudah handle 401 (logout + redirect). Error lain (network, D1 limit, dll)
       // → tangkap diam-diam, jangan logout, user masih pakai data dari localStorage
