@@ -133,24 +133,24 @@ function ActivationPending() {
                       Gunakan kode QR di atas atau transfer manual <br/>
                       <span className="font-black text-primary-600">Rp {totalPrice.toLocaleString('id-ID')}</span>
                     </p>
+
+                    <div className="mt-3 bg-primary-50 dark:bg-primary-900/20 w-full p-4 rounded-xl border border-primary-100 dark:border-primary-900/30">
+                        <p className="text-xs text-center leading-relaxed font-bold text-primary-700 dark:text-primary-300">
+                            <span className="uppercase block mb-1">ℹ️ PENTING:</span>
+                            Pastikan nominal transfer sesuai dengan tagihan agar proses aktivasi dapat berjalan lebih cepat.
+                        </p>
+                    </div>
                   </>
                 ) : (
-                  <div className="w-full p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-center space-y-2">
-                    <p className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                      Pembayaran via Transfer Rekening
+                  <div className="w-full p-4 rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-900/30 text-center space-y-1.5">
+                    <p className="text-xs font-black uppercase tracking-wider text-primary-700 dark:text-primary-300">
+                      Pembayaran via Transfer Bank
                     </p>
-                    <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                      Transaksi di atas <strong>Rp {QRIS_MAX_AMOUNT.toLocaleString('id-ID')}</strong> tidak tersedia melalui QRIS. Silakan transfer langsung ke <strong>Bank BRI 610201032852508</strong> a/n <strong>AKHMAD SUDAISI</strong> sebesar <strong>Rp {totalPrice.toLocaleString('id-ID')}</strong>.
+                    <p className="text-xs text-primary-700 dark:text-primary-300 leading-relaxed font-medium">
+                      Silakan transfer sesuai total tagihan ke rekening <strong>Bank BRI</strong> di atas agar proses aktivasi dapat berjalan lebih cepat.
                     </p>
                   </div>
                 )}
-                
-                <div className="mt-3 bg-primary-50 dark:bg-primary-900/20 w-full p-4 rounded-xl border border-primary-100 dark:border-primary-900/30">
-                    <p className="text-xs text-center leading-relaxed font-bold text-primary-700 dark:text-primary-300">
-                        <span className="uppercase block mb-1">ℹ️ PENTING:</span>
-                        Pastikan nominal transfer sesuai dengan tagihan agar proses aktivasi dapat berjalan lebih cepat.
-                    </p>
-                </div>
             </div>
 
             <div className="mt-6 pt-4 border-t border-dashed border-gray-200 dark:border-gray-700">
