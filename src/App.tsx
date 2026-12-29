@@ -16,7 +16,7 @@ interface AppProps {
  */
 function App({ children }: AppProps) {
   const { user, loading } = useAuth();
-  useErrorLogger(); // Tangkap semua error global & kirim ke Cloudflare D1
+  useErrorLogger(user); // Tangkap semua error global & kirim ke Cloudflare D1
 
   // Tampilkan loading screen sederhana selagi cek auth
   if (loading) {

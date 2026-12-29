@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../utils/apiConfig';
 
 const API_URL = `${API_BASE_URL}/errors`;
@@ -46,8 +45,7 @@ function markSent(key: string): void {
  * Dilengkapi rate limiting: maks 1 kirim per 30 detik per error type,
  * dan maks 10 kiriman dalam 5 menit secara global.
  */
-export function useErrorLogger() {
-  const { user } = useAuth();
+export function useErrorLogger(user?: { uid?: string; email?: string } | null) {
 
   useEffect(() => {
     const sendError = async (payload: Record<string, any>) => {
