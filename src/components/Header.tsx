@@ -31,6 +31,7 @@ function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
+  const [selectedBroadcast, setSelectedBroadcast] = useState<BroadcastItem | null>(null);
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
   const [inboxState, setInboxState] = useState<BroadcastInboxState>({ readIds: [], deletedIds: [] });
   const broadcastRef = useRef<HTMLDivElement>(null);
@@ -416,7 +417,12 @@ function Header() {
                             return (
                               <div
                                 key={item.id}
-                                className={`p-4 space-y-2 transition-colors ${
+                                onClick={() => {
+                                  markBroadcastRead(item.id);
+                                  setSelectedBroadcast(item);
+                                  setIsBroadcastOpen(false);
+                                }}
+                                className={`p-4 space-y-2 cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/70 ${
                                   isRead ? 'bg-white dark:bg-gray-900 opacity-75' : 'bg-amber-50/60 dark:bg-amber-900/10'
                                 }`}
                               >
@@ -431,7 +437,10 @@ function Header() {
                                     {!isRead && (
                                       <button
                                         type="button"
-                                        onClick={() => markBroadcastRead(item.id)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          markBroadcastRead(item.id);
+                                        }}
                                         className="text-[10px] font-bold text-primary-600 hover:underline dark:text-primary-400"
                                       >
                                         Tandai baca
@@ -439,14 +448,17 @@ function Header() {
                                     )}
                                     <button
                                       type="button"
-                                      onClick={() => deleteBroadcastItem(item.id)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        deleteBroadcastItem(item.id);
+                                      }}
                                       className="text-[10px] font-bold text-red-500 hover:underline"
                                     >
                                       Hapus
                                     </button>
                                   </div>
                                 </div>
-                                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line">
+                                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line line-clamp-3">
                                   {item.message}
                                 </p>
                               </div>
@@ -686,6 +698,54 @@ function Header() {
                 type="button"
                 onClick={() => setIsAccountModalOpen(false)}
                 className="rounded-2xl bg-primary-600 px-5 py-3 text-sm font-black text-white hover:bg-primary-700"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {selectedBroadcast && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedBroadcast(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl dark:bg-gray-900 border border-gray-100 dark:border-gray-800 space-y-4">
+            <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">Pengumuman</h3>
+                <p className="text-xs font-bold text-gray-400 mt-0.5">
+                  {formatWibSafe(selectedBroadcast.createdAt, 'dd/MM/yyyy HH:mm')} WIB
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBroadcast(null)}
+                className="rounded-xl p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto text-sm sm:text-base font-medium text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line">
+              {selectedBroadcast.message}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <button
+                type="button"
+                onClick={() => {
+                  deleteBroadcastItem(selectedBroadcast.id);
+                  setSelectedBroadcast(null);
+                }}
+                className="rounded-2xl border border-red-200 dark:border-red-900/50 px-4 py-2.5 text-xs font-black text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 uppercase tracking-wider"
+              >
+                Hapus
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedBroadcast(null)}
+                className="rounded-2xl bg-primary-600 px-5 py-2.5 text-xs font-black text-white hover:bg-primary-700 uppercase tracking-wider"
               >
                 Tutup
               </button>
