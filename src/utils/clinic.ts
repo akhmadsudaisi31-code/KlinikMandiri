@@ -20,16 +20,6 @@ export function getClinicThemeClass(clinicType?: ClinicType | string | null): st
   return "theme-bidan";
 }
 
-export function getProfessionLabel(clinicType?: string | null): string {
-  const norm = normalizeClinicType(clinicType);
-  if (norm === "dokter") return "Dokter";
-  if (norm === "dokter gigi") return "Dokter Gigi";
-  if (norm === "bidan") return "Bidan";
-  if (norm === "perawat") return "Perawat";
-  if (norm === "terapis gigi") return "Terapis Gigi";
-  return "Dokter";
-}
-
 export function getDoctorLabel(clinicType?: string | null): string {
   const norm = normalizeClinicType(clinicType);
   if (norm === "bidan") return "Bidan";

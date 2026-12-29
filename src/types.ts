@@ -41,6 +41,7 @@ export interface Patient {
   ageDisplay: string;
   poli: PoliType; // Poli tujuan: Pendaftaran atau Pemeriksaan
   allergies?: string; // Data alergi permanen
+  keluhan?: string | null;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -302,13 +303,17 @@ export const ALL_SUBSCRIPTION_PLANS = [
   ...SUBSCRIPTION_PLANS.slice(1),
 ];
 
-export type CustomPrices = Partial<Record<'MONTHLY' | 'MONTHLY_LAB' | 'YEARLY' | '2YEARS' | 'LIFETIME', number>>;
+export type CustomPrices = Partial<Record<'MONTHLY' | 'MONTHLY_LAB' | 'YEARLY' | '2YEARS' | 'LIFETIME', number>> & {
+  hiddenPlans?: string[];
+};
 
 export const getSubscriptionPlansForUser = (customPrices?: CustomPrices | null) => {
-  if (typeof customPrices?.MONTHLY_LAB === 'number' && customPrices.MONTHLY_LAB > 0) {
-    return ALL_SUBSCRIPTION_PLANS;
-  }
-  return SUBSCRIPTION_PLANS;
+  const hidden = new Set(Array.isArray(customPrices?.hiddenPlans) ? customPrices.hiddenPlans : []);
+  const base = (typeof customPrices?.MONTHLY_LAB === 'number' && customPrices.MONTHLY_LAB > 0)
+    ? ALL_SUBSCRIPTION_PLANS
+    : SUBSCRIPTION_PLANS;
+  const visible = base.filter(p => !hidden.has(p.id));
+  return visible.length > 0 ? visible : SUBSCRIPTION_PLANS;
 };
 
 export const getPlanInfo = (planId?: string) => {

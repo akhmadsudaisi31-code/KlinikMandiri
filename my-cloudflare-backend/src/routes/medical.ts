@@ -322,7 +322,7 @@ medical.put('/patients/:id', async (c) => {
   const clinicId = getClinicId(c)
   const id = c.req.param('id')
   const body = await c.req.json()
-  const user = c.get('jwtPayload') || {}
+  const user = (c.get('jwtPayload') as any) || {}
   
   // Ambil data pasien saat ini untuk perbandingan audit log jika ada perubahan identitas
   let existingPatient: any = null
@@ -403,7 +403,7 @@ medical.put('/patients/:id', async (c) => {
 medical.delete('/patients/:id', async (c) => {
   const clinicId = getClinicId(c)
   const id = c.req.param('id')
-  const user = c.get('jwtPayload') || {}
+  const user = (c.get('jwtPayload') as any) || {}
 
   // Ambil snapshot lengkap pasien sebelum ditandai terhapus (1 baris saja, hemat kuota)
   const patient: any = await c.env.DB.prepare(
@@ -460,7 +460,7 @@ medical.delete('/patients/:id', async (c) => {
 medical.post('/patients/:id/restore', async (c) => {
   const clinicId = getClinicId(c)
   const id = c.req.param('id')
-  const user = c.get('jwtPayload') || {}
+  const user = (c.get('jwtPayload') as any) || {}
 
   // 1. Cek apakah ada record di tabel patients dengan deletedAt terisi
   let patient: any = await c.env.DB.prepare(

@@ -1,29 +1,14 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { getSubscriptionPlansForUser, getPlanPrice, TierId } from '../types';
-import { api } from '../api';
-import toast from 'react-hot-toast';
+import { getPlanPrice, TierId } from '../types';
+import { useSubscriptionRenewal } from '../hooks/useSubscriptionRenewal';
 
 export default function SubscriptionExpired() {
   const { logout, user } = useAuth();
   const [showForm, setShowForm] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState('MONTHLY');
-  const [loading, setLoading] = useState(false);
+  const { availablePlans, activePlan, setSelectedPlan, renewing: loading, submitRenewal } = useSubscriptionRenewal('MONTHLY');
 
-  const handleRenew = async () => {
-    try {
-      setLoading(true);
-      await api.put('/auth/renew', { subscriptionPlan: selectedPlan });
-      toast.success('Permintaan perpanjangan dikirim. Mengalihkan ke halaman pembayaran...');
-      setTimeout(() => {
-          window.location.href = '/activation-pending';
-      }, 1500);
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal mengajukan perpanjangan.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleRenew = () => submitRenewal();
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900 p-4 backdrop-blur-sm">
@@ -75,11 +60,11 @@ export default function SubscriptionExpired() {
                 <hr className="mb-6 border-gray-100 dark:border-gray-800" />
                 <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4 uppercase tracking-widest">Pilih Paket Perpanjangan</h3>
                 <div className="space-y-3 mb-6">
-                    {getSubscriptionPlansForUser(user?.customPrices).map(plan => (
+                    {availablePlans.map(plan => (
                         <label 
                             key={plan.id} 
                             className={`flex flex-col p-4 border rounded-2xl cursor-pointer transition-all ${
-                                selectedPlan === plan.id 
+                                activePlan === plan.id 
                                 ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 ring-2 ring-primary-500/20' 
                                 : 'border-gray-200 dark:border-gray-700 hover:border-primary-300'
                             }`}
@@ -89,7 +74,7 @@ export default function SubscriptionExpired() {
                                     type="radio" 
                                     name="plan" 
                                     value={plan.id} 
-                                    checked={selectedPlan === plan.id}
+                                    checked={activePlan === plan.id}
                                     onChange={(e) => setSelectedPlan(e.target.value)}
                                     className="w-4 h-4 text-primary-600 border-gray-300 focus:ring-primary-500"
                                 />

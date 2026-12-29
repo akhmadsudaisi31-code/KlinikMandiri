@@ -65,3 +65,15 @@ export function formatWibSafe(dateStr: string | undefined, formatStr: string = '
 export function getWibCurrentDateString(): string {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 }
+
+export function isLifetimeValidity(validUntil?: string): boolean {
+    const date = parseWibDate(validUntil);
+    return !!date && date.getFullYear() >= 2100;
+}
+
+export function formatValidUntil(validUntil?: string, formatStr: string = 'dd MMM yyyy'): string {
+    const date = parseWibDate(validUntil);
+    if (!date) return 'Belum diatur';
+    if (isLifetimeValidity(validUntil)) return 'Aktif sangat panjang';
+    return formatWibSafe(validUntil, formatStr);
+}

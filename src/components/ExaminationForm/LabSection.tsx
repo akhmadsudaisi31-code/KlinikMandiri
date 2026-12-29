@@ -12,7 +12,7 @@ interface LabSectionProps {
   history?: any[];
 }
 
-export function LabSection({ register, setValue, watch, showEyeExam, canUpload, history }: LabSectionProps) {
+export function LabSection({ register, setValue, watch, canUpload, history }: LabSectionProps) {
   const [uploading, setUploading] = useState(false);
   const [showLastLab, setShowLastLab] = useState(false);
   const labResultImages = watch("labResultImages") || [];

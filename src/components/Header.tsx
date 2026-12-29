@@ -7,23 +7,9 @@ import toast from 'react-hot-toast';
 import { Notification } from '../types';
 import { startNotificationLoop, stopNotificationLoop } from '../utils/audio';
 import { isDentalClinicType } from '../utils/clinic';
-import { format } from 'date-fns';
-import { id as localeId } from 'date-fns/locale';
+import { formatValidUntil } from '../utils/date';
 import { broadcastPatientQueueUpdate, subscribeDataSync } from '../utils/dataSync';
 import { useFeatures } from '../hooks/useFeatures';
-
-function formatValidUntil(validUntil?: string) {
-  if (!validUntil) return 'Belum diatur';
-
-  const validUntilDate = new Date(validUntil);
-  if (Number.isNaN(validUntilDate.getTime())) return 'Belum diatur';
-
-  if (validUntilDate.getFullYear() >= 2100) {
-    return 'Aktif sangat panjang';
-  }
-
-  return format(validUntilDate, 'dd MMMM yyyy', { locale: localeId });
-}
 
 function Header() {
   const { user, logout } = useAuth();
@@ -482,7 +468,7 @@ function Header() {
                 </div>
               <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-800">
                 <span className="text-gray-500 dark:text-gray-400">Aktif sampai</span>
-                <span className="font-bold text-gray-900 dark:text-white">{formatValidUntil(user.validUntil)}</span>
+                <span className="font-bold text-gray-900 dark:text-white">{formatValidUntil(user.validUntil, 'dd MMMM yyyy')}</span>
               </div>
               <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-800">
                 <span className="text-gray-500 dark:text-gray-400">Peran</span>

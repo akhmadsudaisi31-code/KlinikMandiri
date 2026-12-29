@@ -4,10 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { format, addMonths, addYears } from 'date-fns';
-import { id as localeId } from 'date-fns/locale';
 import { ALL_SUBSCRIPTION_PLANS, CustomPrices, getPlanPrice, TierId } from '../types';
 import { subscribeDataSync } from '../utils/dataSync';
-import { formatToWIB, formatWibSafe } from '../utils/date';
+import { formatToWIB, formatWibSafe, formatValidUntil } from '../utils/date';
 
 interface ClinicEntry {
     id: string;
@@ -24,24 +23,11 @@ interface ClinicEntry {
     customPrices?: CustomPrices | null;
 }
 
-function formatValidUntil(validUntil?: string) {
-  if (!validUntil) return 'Belum diatur';
-
-  const validUntilDate = new Date(validUntil);
-  if (Number.isNaN(validUntilDate.getTime())) return 'Belum diatur';
-
-  if (validUntilDate.getFullYear() >= 2100) {
-    return 'Aktif sangat panjang';
-  }
-
-  return format(validUntilDate, 'dd MMM yyyy', { locale: localeId });
-}
-
 function AdminDashboard() {
   const { user, loading: authLoading, login: userLogin } = useAuth();
   const [clinics, setClinics] = useState<ClinicEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'clinics' | 'plans' | 'addons' | 'broadcast' | 'errorlogs' | 'd1metrics' | 'rmaudit'>('clinics');
+  const [activeTab, setActiveTab] = useState<'clinics' | 'broadcast' | 'errorlogs' | 'd1metrics' | 'rmaudit'>('clinics');
 
   // Patient Mutation Logs State (Super Hemat - Hanya 20 Baris)
   const [mutationLogs, setMutationLogs] = useState<any[]>([]);
@@ -148,10 +134,6 @@ function AdminDashboard() {
   };
 
 
-  // SaaS Data
-  const [plans, setPlans] = useState<any[]>([]);
-  const [addons, setAddons] = useState<any[]>([]);
-
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingClinic, setEditingClinic] = useState<ClinicEntry | null>(null);
@@ -196,11 +178,6 @@ function AdminDashboard() {
   const [activityClinicName, setActivityClinicName] = useState('');
   const [activityLoading, setActivityLoading] = useState(false);
 
-  // Reset Database State
-  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
-  const [resetConfirmation, setResetConfirmation] = useState('');
-  const [isResetting, setIsResetting] = useState(false);
-
   const fetchClinics = async () => {
     try {
       const data: any = await api.get('/admin/clinics');
@@ -212,23 +189,9 @@ function AdminDashboard() {
     }
   };
 
-  const fetchSaaSData = async () => {
-    try {
-      const [p, a]: any = await Promise.all([
-          api.get('/admin/plans'),
-          api.get('/admin/addons')
-      ]);
-      setPlans(p || []);
-      setAddons(a || []);
-    } catch (e) {
-      console.error("SaaS Data Fetch Error:", e);
-    }
-  };
-
   useEffect(() => {
     if (user && user.isAdmin === 1) {
       fetchClinics();
-      fetchSaaSData();
 
       const unsubscribe = subscribeDataSync(['admin-clinics'], () => {
         fetchClinics();
@@ -369,25 +332,6 @@ function AdminDashboard() {
       }
   };
 
-  const handleResetDatabase = async () => {
-      if (resetConfirmation !== 'RESET') {
-          toast.error('Ketik RESET untuk mengonfirmasi penghapusan data');
-          return;
-      }
-      setIsResetting(true);
-      try {
-          await api.delete('/admin/system/reset', { data: { confirmation: 'RESET' } });
-          toast.success('Database berhasil direset!');
-          setIsResetModalOpen(false);
-          setResetConfirmation('');
-          fetchClinics();
-      } catch (e: any) {
-          toast.error(e.message || 'Gagal mereset database');
-      } finally {
-          setIsResetting(false);
-      }
-  };
-
   if (authLoading) return null;
   if (!user || user.isAdmin !== 1) return <Navigate to="/" replace />;
 
@@ -515,18 +459,6 @@ function AdminDashboard() {
             className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'clinics' ? 'bg-primary-600 text-white shadow-lg shadow-primary-500/20' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
           >
               Data Klinik
-          </button>
-          <button 
-            onClick={() => setActiveTab('plans')}
-            className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'plans' ? 'bg-primary-600 text-white shadow-lg shadow-primary-500/20' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
-          >
-              Paket SaaS
-          </button>
-          <button 
-            onClick={() => setActiveTab('addons')}
-            className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'addons' ? 'bg-primary-600 text-white shadow-lg shadow-primary-500/20' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
-          >
-              Add-ons
           </button>
           <button 
             onClick={() => setActiveTab('broadcast')}
@@ -703,38 +635,6 @@ function AdminDashboard() {
           </div>
           </>
           )
-        ) : activeTab === 'plans' ? (
-            <div className="space-y-6">
-                <div className="flex justify-between items-center">
-                    <h2 className="text-xl font-black uppercase tracking-tight">Daftar Paket Sistem</h2>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {plans.map(plan => (
-                        <div key={plan.id} className="p-6 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700">
-                            <div className="flex justify-between items-start mb-4">
-                                <h3 className="text-lg font-black uppercase">{plan.name}</h3>
-                                <span className="text-[10px] font-black bg-blue-100 text-blue-600 px-2 py-1 rounded uppercase tracking-tighter">ID: {plan.id}</span>
-                            </div>
-                            <div className="space-y-2 mb-6 text-sm text-gray-600 dark:text-gray-400">
-                                <p>Monthly: <strong>Rp {plan.price_monthly?.toLocaleString()}</strong></p>
-                                <p>Yearly: <strong>Rp {plan.price_yearly?.toLocaleString()}</strong></p>
-                            </div>
-                            <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Fitur Aktif:</p>
-                                <div className="flex flex-wrap gap-1">
-                                    {Object.entries(JSON.parse(plan.features_json || '{}'))
-                                      .filter(([_, val]) => val === true)
-                                      .map(([key]) => (
-                                        <span key={key} className="text-[10px] bg-green-50 text-green-600 px-2 py-0.5 rounded-md font-bold uppercase">{key}</span>
-                                      ))
-                                    }
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                <p className="text-xs text-gray-400 italic font-medium">* Untuk saat ini, penambahan paket baru dilakukan via migrasi database SQL.</p>
-            </div>
         ) : activeTab === 'broadcast' ? (
             <div className="space-y-8 py-10 animate-in fade-in slide-in-from-top-4">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
@@ -1440,25 +1340,7 @@ function AdminDashboard() {
               </div>
             )}
           </div>
-        ) : (
-            <div className="space-y-6">
-                <div className="flex justify-between items-center">
-                    <h2 className="text-xl font-black uppercase tracking-tight">Daftar Add-ons</h2>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {addons.map(addon => (
-                        <div key={addon.id} className="p-6 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700">
-                            <h3 className="text-lg font-black uppercase mb-1">{addon.name}</h3>
-                            <p className="text-[10px] font-black text-blue-600 uppercase mb-4">Key: {addon.feature_key}</p>
-                            <div className="space-y-1 text-sm text-gray-600 dark:text-gray-400">
-                                <p>Monthly: <strong>Rp {addon.price_monthly?.toLocaleString()}</strong></p>
-                                <p>Yearly: <strong>Rp {addon.price_yearly?.toLocaleString()}</strong></p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        )}
+        ) : null}
       </div>
 
       {/* Edit Modal */}
@@ -1556,12 +1438,36 @@ function AdminDashboard() {
                 <div className="grid grid-cols-2 gap-2.5">
                   {ALL_SUBSCRIPTION_PLANS.map(plan => {
                     const defaultPrice = getPlanPrice(plan.id, (editForm.tier as TierId) || 'STANDARD');
-                    const currentVal = editForm.customPrices?.[plan.id as keyof CustomPrices] ?? '';
+                    const currentVal = (editForm.customPrices as Record<string, any>)?.[plan.id] ?? '';
+                    const hiddenPlans = Array.isArray(editForm.customPrices?.hiddenPlans) ? editForm.customPrices.hiddenPlans : [];
+                    const isVisible = !hiddenPlans.includes(plan.id);
                     return (
                       <div key={plan.id}>
-                        <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 mb-1">
-                          {plan.name}
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300">
+                            {plan.name}
+                          </label>
+                          <label className="flex items-center gap-1 text-[10px] font-bold text-gray-500 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isVisible}
+                              onChange={e => {
+                                const nextHidden = e.target.checked
+                                  ? hiddenPlans.filter((id: string) => id !== plan.id)
+                                  : Array.from(new Set([...hiddenPlans, plan.id]));
+                                const next: CustomPrices = { ...(editForm.customPrices || {}) };
+                                if (nextHidden.length > 0) {
+                                  next.hiddenPlans = nextHidden;
+                                } else {
+                                  delete next.hiddenPlans;
+                                }
+                                setEditForm({ ...editForm, customPrices: next });
+                              }}
+                              className="w-3.5 h-3.5 text-amber-600 rounded"
+                            />
+                            Tampil
+                          </label>
+                        </div>
                         <input
                           type="number"
                           min={0}
@@ -1570,15 +1476,15 @@ function AdminDashboard() {
                           value={currentVal}
                           onChange={e => {
                             const raw = e.target.value;
-                            const next = { ...(editForm.customPrices || {}) };
+                            const next: Record<string, any> = { ...(editForm.customPrices || {}) };
                             if (!raw || Number(raw) <= 0) {
-                              delete next[plan.id as keyof CustomPrices];
+                              delete next[plan.id];
                             } else {
-                              next[plan.id as keyof CustomPrices] = Number(raw);
+                              next[plan.id] = Number(raw);
                             }
-                            setEditForm({ ...editForm, customPrices: next });
+                            setEditForm({ ...editForm, customPrices: next as CustomPrices });
                           }}
-                          className="w-full px-2.5 py-1.5 text-xs border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className={`w-full px-2.5 py-1.5 text-xs border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500 ${!isVisible ? 'opacity-50' : ''}`}
                         />
                       </div>
                     );

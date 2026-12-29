@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { ClinicSettings, CustomPrices, getPlanInfo, getPlanPrice, getSubscriptionPlansForUser, TierId } from '../types';
+import { ClinicSettings, getPlanInfo, getPlanPrice, TierId } from '../types';
 import toast from 'react-hot-toast';
 import { getDoctorLabel } from '../utils/clinic';
-import { formatWibSafe } from '../utils/date';
+import { formatValidUntil, isLifetimeValidity } from '../utils/date';
+import { useSubscriptionRenewal } from '../hooks/useSubscriptionRenewal';
 import { StaffManagementSection } from '../components/StaffManagementSection';
 
 const DEFAULT_TEMPLATE = `Dengan ini menerangkan bahwa:
@@ -37,8 +38,7 @@ const Settings: React.FC = () => {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [selectedRenewPlan, setSelectedRenewPlan] = useState<string>(user?.subscriptionPlan || 'MONTHLY');
-    const [renewing, setRenewing] = useState(false);
+    const { availablePlans, activePlan: activeRenewPlan, setSelectedPlan: setSelectedRenewPlan, renewing, submitRenewal } = useSubscriptionRenewal(user?.subscriptionPlan);
     const [settings, setSettings] = useState<ClinicSettings>({
         clinicId: user?.uid || '',
         clinicName: '',
@@ -98,24 +98,14 @@ const Settings: React.FC = () => {
 
     const handleRenewEarly = async () => {
         if (!window.confirm('Ajukan perpanjangan paket ini sekarang dan lanjut ke halaman pembayaran QRIS?')) return;
-        try {
-            setRenewing(true);
-            await api.put('/auth/renew', { subscriptionPlan: selectedRenewPlan });
-            toast.success('Permintaan perpanjangan dikirim. Mengalihkan ke halaman pembayaran...');
-            window.location.href = '/activation-pending';
-        } catch (e: any) {
-            toast.error(e?.message || 'Gagal mengajukan perpanjangan.');
-        } finally {
-            setRenewing(false);
-        }
+        await submitRenewal();
     };
 
     const isClinicOwner = user && user.isAdmin !== 1 && (!user.role || user.role === 'OWNER' || user.role === 'SUPER_ADMIN');
-    const availablePlans = getSubscriptionPlansForUser(user?.customPrices);
     const activeTier = (user?.tier as TierId) || 'STANDARD';
     const validUntilMs = user?.validUntil ? new Date(user.validUntil).getTime() : NaN;
     const daysLeft = !Number.isNaN(validUntilMs) ? Math.ceil((validUntilMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
-    const isLifetime = !Number.isNaN(validUntilMs) && new Date(validUntilMs).getFullYear() >= 2100;
+    const isLifetime = isLifetimeValidity(user?.validUntil);
 
     const handleDownloadBackup = async () => {
         try {
@@ -348,7 +338,7 @@ const Settings: React.FC = () => {
                         <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800">
                             <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">Berakhir Pada</span>
                             <span className="font-bold text-gray-900 dark:text-white">
-                                {isLifetime ? 'Aktif sangat panjang' : `${formatWibSafe(user?.validUntil, 'dd/MM/yyyy')} WIB`}
+                                {isLifetime ? 'Aktif sangat panjang' : `${formatValidUntil(user?.validUntil, 'dd/MM/yyyy')} WIB`}
                             </span>
                         </div>
                     </div>
@@ -358,12 +348,11 @@ const Settings: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {availablePlans.map((plan) => {
                                 const price = getPlanPrice(plan.id, activeTier, user?.customPrices);
-                                const isCustom = typeof user?.customPrices?.[plan.id as keyof CustomPrices] === 'number' && (user.customPrices[plan.id as keyof CustomPrices] || 0) > 0;
                                 return (
                                     <label
                                         key={plan.id}
                                         className={`flex items-center justify-between p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                                            selectedRenewPlan === plan.id
+                                            activeRenewPlan === plan.id
                                                 ? 'border-primary-600 bg-primary-50/70 dark:bg-primary-900/20'
                                                 : 'border-gray-200 dark:border-gray-700 hover:border-primary-300'
                                         }`}
@@ -373,18 +362,13 @@ const Settings: React.FC = () => {
                                                 type="radio"
                                                 name="settingsRenewPlan"
                                                 value={plan.id}
-                                                checked={selectedRenewPlan === plan.id}
+                                                checked={activeRenewPlan === plan.id}
                                                 onChange={(e) => setSelectedRenewPlan(e.target.value)}
                                                 className="text-primary-600 focus:ring-primary-500"
                                             />
                                             <div>
-                                                <div className="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                                                <div className="text-xs font-bold text-gray-900 dark:text-white">
                                                     {plan.name}
-                                                    {isCustom && (
-                                                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                                                            Tarif Khusus
-                                                        </span>
-                                                    )}
                                                 </div>
                                                 <div className="text-[10px] text-gray-400">{plan.duration}</div>
                                             </div>

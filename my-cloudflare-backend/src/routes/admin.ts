@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
 import { getEdgeCache, setEdgeCache } from '../utils/cache'
+import { parseCustomPrices, serializeCustomPrices } from '../utils/customPrices'
 
 type Bindings = {
   DB: D1Database
@@ -87,34 +88,6 @@ admin.use('*', async (c, next) => {
     if (payload?.isAdmin !== 1) return c.json({ error: 'Unauthorized' }, 403)
     return next()
 })
-
-const CUSTOM_PRICE_PLANS = ['MONTHLY', 'MONTHLY_LAB', 'YEARLY', '2YEARS', 'LIFETIME'] as const;
-
-const parseCustomPrices = (raw: unknown): Record<string, number> | null => {
-  if (!raw) return null;
-  if (typeof raw === 'object') return raw as Record<string, number>;
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-};
-
-const serializeCustomPrices = (input: unknown): string | null => {
-  if (!input || typeof input !== 'object') return null;
-  const cleaned: Record<string, number> = {};
-  for (const plan of CUSTOM_PRICE_PLANS) {
-    const val = Number((input as Record<string, unknown>)[plan]);
-    if (Number.isFinite(val) && val > 0) {
-      cleaned[plan] = Math.round(val);
-    }
-  }
-  return Object.keys(cleaned).length > 0 ? JSON.stringify(cleaned) : null;
-};
 
 admin.get('/clinics', async (c) => {
     const { results } = await c.env.DB.prepare('SELECT id, name, email, phone, status, subscriptionPlan, clinicType, tier, customPrices, validUntil, createdAt FROM clinics WHERE isAdmin = 0 ORDER BY createdAt DESC').all()
@@ -237,18 +210,6 @@ admin.delete('/system/reset', async (c) => {
 /**
  * SaaS MANAGEMENT ENDPOINTS
  */
-
-// Get all system plans
-admin.get('/plans', async (c) => {
-    const plans = await c.env.DB.prepare('SELECT * FROM system_plans ORDER BY price_yearly ASC').all();
-    return c.json(plans.results);
-});
-
-// Get all system addons
-admin.get('/addons', async (c) => {
-    const addons = await c.env.DB.prepare('SELECT * FROM system_addons').all();
-    return c.json(addons.results);
-});
 
 // Super Admin Feature Toggles for specific clinic
 admin.get('/clinics/:id/features', async (c) => {
@@ -502,7 +463,7 @@ admin.get('/patient-mutation-logs', async (c) => {
 // Super Admin Restore Pasien dari Log Mutasi
 admin.post('/patient-mutations/:logId/restore', async (c) => {
     const logId = c.req.param('logId')
-    const user = c.get('jwtPayload') || {}
+    const user = (c.get('jwtPayload') as any) || {}
 
     const logRow: any = await c.env.DB.prepare(
       'SELECT id, clinicId, metadata FROM error_logs WHERE id = ?'

@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
 import { hashPassword, verifyPassword } from '../utils/password'
+import { parseCustomPrices } from '../utils/customPrices'
 
 type Bindings = {
   DB: D1Database
@@ -140,20 +141,6 @@ auth.post('/register', async (c) => {
     return c.json({ error: 'Gagal mendaftar' }, 400)
   }
 })
-
-const parseCustomPrices = (raw: unknown): Record<string, number> | null => {
-  if (!raw) return null;
-  if (typeof raw === 'object') return raw as Record<string, number>;
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-};
 
 auth.post('/login', async (c) => {
   const body = await c.req.json()
