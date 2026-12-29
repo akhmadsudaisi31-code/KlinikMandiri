@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { ClinicSettings, getPlanInfo, getPlanPrice, TierId } from '../types';
+import { ClinicSettings, getPlanInfo, getPlanPrice, QRIS_MAX_AMOUNT, TierId } from '../types';
 import toast from 'react-hot-toast';
 import { getDoctorLabel } from '../utils/clinic';
 import { formatValidUntil, isLifetimeValidity } from '../utils/date';
@@ -96,13 +96,16 @@ const Settings: React.FC = () => {
     };
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const handleRenewEarly = async () => {
-        if (!window.confirm('Ajukan perpanjangan paket ini sekarang dan lanjut ke halaman pembayaran QRIS?')) return;
-        await submitRenewal();
-    };
-
     const isClinicOwner = user && user.isAdmin !== 1 && (!user.role || user.role === 'OWNER' || user.role === 'SUPER_ADMIN');
     const activeTier = (user?.tier as TierId) || 'STANDARD';
+    const selectedPlanPrice = getPlanPrice(activeRenewPlan, activeTier, user?.customPrices);
+    const isTransferOnly = selectedPlanPrice > QRIS_MAX_AMOUNT;
+
+    const handleRenewEarly = async () => {
+        const targetLabel = isTransferOnly ? 'halaman transfer rekening' : 'halaman pembayaran QRIS';
+        if (!window.confirm(`Ajukan perpanjangan paket ini sekarang dan lanjut ke ${targetLabel}?`)) return;
+        await submitRenewal();
+    };
     const validUntilMs = user?.validUntil ? new Date(user.validUntil).getTime() : NaN;
     const daysLeft = !Number.isNaN(validUntilMs) ? Math.ceil((validUntilMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
     const isLifetime = isLifetimeValidity(user?.validUntil);
@@ -389,7 +392,7 @@ const Settings: React.FC = () => {
                             disabled={renewing}
                             className="flex-1 px-5 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-all"
                         >
-                            {renewing ? 'Memproses...' : 'Perpanjang / Bayar via QRIS'}
+                            {renewing ? 'Memproses...' : isTransferOnly ? 'Perpanjang / Transfer Rekening' : 'Perpanjang / Bayar via QRIS'}
                         </button>
                         <a
                             href="https://wa.me/6282333017615?text=Halo%20Admin,%20saya%20ingin%20konsultasi%20perpanjangan%20langganan%20KlinikMandiri"

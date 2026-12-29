@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { getPlanInfo, getPlanPrice, TierId } from '../types';
+import { getPlanInfo, getPlanPrice, QRIS_MAX_AMOUNT, TierId } from '../types';
 import { QRCodeSVG } from 'qrcode.react';
 import { generateDynamicQRIS } from '../utils/qris';
 
@@ -17,6 +17,7 @@ function ActivationPending() {
   const plan = getPlanInfo(user.subscriptionPlan);
   const tierId = (user.tier as TierId) || 'STANDARD';
   const totalPrice = getPlanPrice(plan.id, tierId, user.customPrices);
+  const isQrisAllowed = totalPrice <= QRIS_MAX_AMOUNT;
 
   const handleRefresh = async () => {
     await refreshUser();
@@ -111,25 +112,38 @@ function ActivationPending() {
             </div>
 
             <div className="mt-8 pt-6 border-t border-dashed border-gray-200 dark:border-gray-700 flex flex-col items-center">
-                <p className="text-[10px] font-black text-primary-600 uppercase mb-4 tracking-widest text-center">Bayar via QRIS</p>
-                <div className="relative group">
-                    <div className="bg-white p-4 rounded-3xl shadow-sm border-4 border-primary-500/20 transition-transform hover:scale-105 duration-300 inline-block text-center">
-                        <p className="text-[8px] font-black text-primary-600 uppercase mb-2">ARZACHEL MAINTENANCE</p>
-                        <QRCodeSVG 
-                          value={generateDynamicQRIS(BASE_QRIS, totalPrice)} 
-                          size={200}
-                          level="H"
-                          includeMargin={true}
-                        />
-                        <div className="h-px bg-gray-100 w-full my-2"></div>
-                        <p className="text-[10px] font-black text-gray-900">Rp {totalPrice.toLocaleString('id-ID')}</p>
+                {isQrisAllowed ? (
+                  <>
+                    <p className="text-[10px] font-black text-primary-600 uppercase mb-4 tracking-widest text-center">Bayar via QRIS</p>
+                    <div className="relative group">
+                        <div className="bg-white p-4 rounded-3xl shadow-sm border-4 border-primary-500/20 transition-transform hover:scale-105 duration-300 inline-block text-center">
+                            <p className="text-[8px] font-black text-primary-600 uppercase mb-2">ARZACHEL MAINTENANCE</p>
+                            <QRCodeSVG 
+                              value={generateDynamicQRIS(BASE_QRIS, totalPrice)} 
+                              size={200}
+                              level="H"
+                              includeMargin={true}
+                            />
+                            <div className="h-px bg-gray-100 w-full my-2"></div>
+                            <p className="text-[10px] font-black text-gray-900">Rp {totalPrice.toLocaleString('id-ID')}</p>
+                        </div>
                     </div>
-                </div>
 
-                <p className="text-[11px] text-gray-500 font-medium mt-6 text-center leading-relaxed">
-                  Gunakan kode QR di atas atau transfer manual <br/>
-                  <span className="font-black text-primary-600">Rp {totalPrice.toLocaleString('id-ID')}</span>
-                </p>
+                    <p className="text-[11px] text-gray-500 font-medium mt-6 text-center leading-relaxed">
+                      Gunakan kode QR di atas atau transfer manual <br/>
+                      <span className="font-black text-primary-600">Rp {totalPrice.toLocaleString('id-ID')}</span>
+                    </p>
+                  </>
+                ) : (
+                  <div className="w-full p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-center space-y-2">
+                    <p className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      Pembayaran via Transfer Rekening
+                    </p>
+                    <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                      Transaksi di atas <strong>Rp {QRIS_MAX_AMOUNT.toLocaleString('id-ID')}</strong> tidak tersedia melalui QRIS. Silakan transfer langsung ke <strong>Bank BRI 610201032852508</strong> a/n <strong>AKHMAD SUDAISI</strong> sebesar <strong>Rp {totalPrice.toLocaleString('id-ID')}</strong>.
+                    </p>
+                  </div>
+                )}
                 
                 <div className="mt-3 bg-primary-50 dark:bg-primary-900/20 w-full p-4 rounded-xl border border-primary-100 dark:border-primary-900/30">
                     <p className="text-xs text-center leading-relaxed font-bold text-primary-700 dark:text-primary-300">

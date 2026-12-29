@@ -303,6 +303,8 @@ export const ALL_SUBSCRIPTION_PLANS = [
   ...SUBSCRIPTION_PLANS.slice(1),
 ];
 
+export const QRIS_MAX_AMOUNT = 600000;
+
 export type CustomPrices = Partial<Record<'MONTHLY' | 'MONTHLY_LAB' | 'YEARLY' | '2YEARS' | 'LIFETIME', number>> & {
   hiddenPlans?: string[];
 };
