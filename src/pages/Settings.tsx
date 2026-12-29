@@ -7,6 +7,7 @@ import { getDoctorLabel } from '../utils/clinic';
 import { formatValidUntil, isLifetimeValidity } from '../utils/date';
 import { useSubscriptionRenewal } from '../hooks/useSubscriptionRenewal';
 import { StaffManagementSection } from '../components/StaffManagementSection';
+import { PaymentInstructionBox } from '../components/PaymentInstructionBox';
 
 const DEFAULT_TEMPLATE = `Dengan ini menerangkan bahwa:
 Nama: {{name}}
@@ -38,7 +39,8 @@ const Settings: React.FC = () => {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const { availablePlans, activePlan: activeRenewPlan, setSelectedPlan: setSelectedRenewPlan, renewing, submitRenewal } = useSubscriptionRenewal(user?.subscriptionPlan);
+    const { availablePlans, activePlan: activeRenewPlan, setSelectedPlan: setSelectedRenewPlan } = useSubscriptionRenewal(user?.subscriptionPlan);
+    const [showRenewPaymentModal, setShowRenewPaymentModal] = useState(false);
     const [settings, setSettings] = useState<ClinicSettings>({
         clinicId: user?.uid || '',
         clinicName: '',
@@ -101,10 +103,8 @@ const Settings: React.FC = () => {
     const selectedPlanPrice = getPlanPrice(activeRenewPlan, activeTier, user?.customPrices);
     const isTransferOnly = selectedPlanPrice > QRIS_MAX_AMOUNT;
 
-    const handleRenewEarly = async () => {
-        const targetLabel = isTransferOnly ? 'halaman transfer rekening' : 'halaman pembayaran QRIS';
-        if (!window.confirm(`Ajukan perpanjangan paket ini sekarang dan lanjut ke ${targetLabel}?`)) return;
-        await submitRenewal();
+    const handleRenewEarly = () => {
+        setShowRenewPaymentModal(true);
     };
     const validUntilMs = user?.validUntil ? new Date(user.validUntil).getTime() : NaN;
     const daysLeft = !Number.isNaN(validUntilMs) ? Math.ceil((validUntilMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
@@ -389,10 +389,9 @@ const Settings: React.FC = () => {
                         <button
                             type="button"
                             onClick={handleRenewEarly}
-                            disabled={renewing}
-                            className="flex-1 px-5 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-all"
+                            className="flex-1 px-5 py-3 bg-primary-600 hover:bg-primary-700 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-all"
                         >
-                            {renewing ? 'Memproses...' : isTransferOnly ? 'Perpanjang / Transfer Rekening' : 'Perpanjang / Bayar via QRIS'}
+                            {isTransferOnly ? 'Perpanjang / Transfer Rekening' : 'Perpanjang / Bayar via QRIS'}
                         </button>
                         <a
                             href="https://wa.me/6282333017615?text=Halo%20Admin,%20saya%20ingin%20konsultasi%20perpanjangan%20langganan%20KlinikMandiri"
@@ -402,6 +401,49 @@ const Settings: React.FC = () => {
                         >
                             Hubungi Admin (WA)
                         </a>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Pembayaran Perpanjangan (Tanpa Mengunci Layanan Aktif) */}
+            {showRenewPaymentModal && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) setShowRenewPaymentModal(false);
+                    }}
+                >
+                    <div className="bg-white dark:bg-dark-surface rounded-3xl shadow-2xl w-full max-w-md p-6 border border-gray-100 dark:border-gray-800 space-y-4 my-auto">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">Perpanjang Langganan</h3>
+                                <p className="text-xs text-gray-500 dark:text-gray-400">Layanan klinik tetap aktif selama proses pembayaran & verifikasi.</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowRenewPaymentModal(false)}
+                                className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-xl"
+                            >
+                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <PaymentInstructionBox
+                            clinicName={user?.displayName}
+                            planId={activeRenewPlan}
+                            tier={user?.tier}
+                            customPrices={user?.customPrices}
+                        />
+
+                        <button
+                            type="button"
+                            onClick={() => setShowRenewPaymentModal(false)}
+                            className="w-full py-3 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-xs font-black uppercase tracking-widest text-gray-700 dark:text-gray-200"
+                        >
+                            Tutup & Lanjutkan Pelayanan
+                        </button>
                     </div>
                 </div>
             )}
