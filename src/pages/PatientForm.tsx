@@ -215,7 +215,7 @@ function PatientForm() {
 
       toast.success(`Pasien ${patientToUse.name} (${patientToUse.rm || '-'}) berhasil diarahkan ke antrian pemeriksaan.`);
       setDuplicateErrorModal(false);
-      navigate(`/pemeriksaan/${patientToUse.id}`);
+      navigate('/pendaftaran');
     } catch (err: any) {
       toast.error(err.message || 'Gagal memperbarui status antrian pasien lama.');
     } finally {
@@ -363,18 +363,10 @@ function PatientForm() {
                 console.error("Gagal mengirim notifikasi creation:", notifError);
             }
         }
-        
-        // Set ID for redirect logic below if needed
-        (window as any)._lastId = docRef?.id;
       }
 
       // REDIRECT LOGIC
-      const targetId = isEditMode ? patientId : (window as any)._lastId;
-      if (data.poli === 'Pemeriksaan' && targetId) {
-          navigate(`/pemeriksaan/${targetId}`);
-      } else {
-          navigate('/pendaftaran');
-      }
+      navigate('/pendaftaran');
 
     } catch (error: any) {
       console.error("Error saving:", error);
